@@ -44,6 +44,7 @@ export function guard(req, res) {
     return false;
   }
   const client = clientId(req);
+  if (tooManyBadAttempts(client, false)) { res.status(429).json({ error: 'rate_limited' }); return false; } // locked out: even a right guess is refused
   if (!passcodeMatches(req.headers['x-demo-passcode'])) {
     if (tooManyBadAttempts(client, true)) res.status(429).json({ error: 'rate_limited' });
     else res.status(401).json({ error: 'bad_passcode' });

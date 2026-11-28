@@ -4,6 +4,7 @@ import { passcodeMatches, clientId, tooManyBadAttempts } from './_lib.js';
 export default function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
   const given = req.headers['x-demo-passcode'];
+  if (given && tooManyBadAttempts(clientId(req), false)) return res.status(429).json({ error: 'rate_limited' });
   const passcodeOk = passcodeMatches(given);
   // only a wrong attempt (a header was sent) counts against the client; a bare status call is free
   if (given && !passcodeOk && tooManyBadAttempts(clientId(req), true)) return res.status(429).json({ error: 'rate_limited' });
