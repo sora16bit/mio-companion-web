@@ -325,10 +325,19 @@ function fade(name, to, duration = 260) {
   if (!faceFrame) faceFrame = requestAnimationFrame(faceTick);
 }
 
-/** Where she looks: (0, 0) is at the user; x > 0 is toward the shared screen beside her. */
+// Explicit gaze (from the rest of the app) plus a small idle offset layered on top by the living-face block below.
+let gazeBase = { x: 0, y: 0 };
+let gazeOffset = { x: 0, y: 0 };
+let gazeExplicitAt = 0;
+function applyGaze(duration = 320) {
+  const x = gazeBase.x + gazeOffset.x, y = gazeBase.y + gazeOffset.y;
+  fade('attentionLeft', Math.min(1, Math.max(0, -x)), duration); fade('attentionRight', Math.min(1, Math.max(0, x)), duration);
+  fade('attentionUp', Math.min(1, Math.max(0, -y)), duration); fade('attentionDown', Math.min(1, Math.max(0, y)), duration);
+}
+/** Where she looks: (0, 0) is at the user; x > 0 is toward the shared screen beside her. An explicit call cancels the idle offset. */
 function lookAt(x, y) {
-  fade('attentionLeft', Math.max(0, -x)); fade('attentionRight', Math.max(0, x));
-  fade('attentionUp', Math.max(0, -y)); fade('attentionDown', Math.max(0, y));
+  gazeBase = { x, y }; gazeOffset = { x: 0, y: 0 }; gazeExplicitAt = performance.now();
+  applyGaze(260);
 }
 
 let expressionTimer = 0;
@@ -341,6 +350,95 @@ function expression(emotion) {
     fade('relaxed', 0.2, 400);
   }, 4200);
 }
+
+// ---- living face
+// The SDK does not blink in Direct mode (checked: no closed eyes in 12 s of 20 fps capture), so blinks, idle eye drift and
+// soft smiles on state changes are driven here with timers only; nothing runs per frame except fade()'s own tween.
+// Every temporary weight is restored by a timer that is always scheduled together with the change itself.
+const REST_RELAXED = 0.2;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const faceLive = () => avatarReady && !document.hidden;
+const rand = (a, b) => a + Math.random() * (b - a);
+let faceState = '';
+let quietSince = performance.now(); // last time she was listening, speaking or thinking
+let blinkTimer = 0, blinkOpenTimer = 0;
+
+function blinkOnce(sleepy) {
+  if (!faceLive()) return;
+  const closed = Math.max(faceNow.get('happy') ?? 0, faceTweens.get('happy')?.to ?? 0) > 0.3; // already squinting
+  if (closed) return;
+  fade('blink', 1, sleepy ? 150 : 70);
+  clearTimeout(blinkOpenTimer);
+  blinkOpenTimer = setTimeout(() => fade('blink', 0, sleepy ? 220 : 110), sleepy ? 260 : 90); // close ~120 ms, hold, reopen; always reopened
+}
+function scheduleBlink() {
+  clearTimeout(blinkTimer);
+  blinkTimer = setTimeout(() => {
+    if (faceLive()) {
+      const sleepy = faceState === '' && performance.now() - quietSince > 90000 && Math.random() < 0.6;
+      blinkOnce(sleepy);
+      if (!sleepy && Math.random() < 0.15) setTimeout(() => blinkOnce(false), 230); // occasional double blink
+    }
+    scheduleBlink();
+  }, rand(2000, 6000));
+}
+
+let smileTimer = 0;
+function softSmile(strength = 0.5) {
+  if (reducedMotion.matches || !faceLive()) return;
+  const emotionActive = ['happy', 'sad', 'surprised'].some((n) => Math.max(faceNow.get(n) ?? 0, faceTweens.get(n)?.to ?? 0) > 0.05);
+  if (emotionActive) return; // an explicit emotion from expression() wins
+  fade('relaxed', strength, 500);
+  clearTimeout(smileTimer);
+  smileTimer = setTimeout(() => {
+    const stillEmotion = ['happy', 'sad', 'surprised'].some((n) => Math.max(faceNow.get(n) ?? 0, faceTweens.get(n)?.to ?? 0) > 0.05);
+    if (!stillEmotion) fade('relaxed', REST_RELAXED, 900);
+  }, 2200);
+}
+
+let gazeTimer = 0, gazeBackTimer = 0;
+function gazeOffsetTo(x, y, duration) {
+  gazeOffset = { x, y };
+  applyGaze(duration);
+}
+function scheduleGaze() {
+  clearTimeout(gazeTimer);
+  gazeTimer = setTimeout(() => {
+    const free = faceLive() && !reducedMotion.matches && performance.now() - gazeExplicitAt > 2500 && gazeBase.x === 0 && gazeBase.y === 0;
+    if (free && (faceState === '' || faceState === 'speaking') && Math.random() < 0.55) {
+      const amp = faceState === 'speaking' ? 0.5 : 1;
+      const x = rand(0.12, 0.28) * (Math.random() < 0.5 ? -1 : 1) * amp, y = rand(-0.12, 0.1) * amp;
+      gazeOffsetTo(x, y, 280);
+      if (Math.random() < 0.25) blinkOnce(false); // people often blink as they shift their eyes
+      clearTimeout(gazeBackTimer);
+      gazeBackTimer = setTimeout(() => { if (performance.now() - gazeExplicitAt > 300) gazeOffsetTo(0, 0, 420); }, rand(700, 1600));
+    }
+    scheduleGaze();
+  }, rand(2500, 6500));
+}
+
+function onFaceState(state) {
+  const previous = faceState;
+  faceState = state;
+  if (state) quietSince = performance.now();
+  if (!faceLive() || reducedMotion.matches) return;
+  clearTimeout(gazeBackTimer);
+  const yielded = performance.now() - gazeExplicitAt < 2500 || gazeBase.x !== 0 || gazeBase.y !== 0; // a glance at the screen is in progress
+  if (!yielded) {
+    if (state === 'thinking') gazeOffsetTo(-0.22, -0.22, 500); // up and a little away while she thinks
+    else gazeOffsetTo(0, 0, 350); // steady on the user while listening, speaking or idle
+  }
+  if (state === 'listening') softSmile(0.5);
+  else if (previous === 'speaking' && state !== 'speaking') softSmile(0.45);
+}
+
+function startLivingFace() {
+  scheduleBlink();
+  scheduleGaze();
+  new MutationObserver(() => onFaceState(stage.dataset.state || '')).observe(stage, { attributes: true, attributeFilter: ['data-state'] });
+  reducedMotion.addEventListener?.('change', () => { if (reducedMotion.matches) { clearTimeout(smileTimer); gazeOffsetTo(0, 0, 300); fade('relaxed', REST_RELAXED, 400); } });
+}
+startLivingFace();
 
 // ---------------------------------------------------------------- voice
 let finished = null;
