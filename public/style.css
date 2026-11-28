@@ -29,7 +29,7 @@ button { cursor: pointer; }
 .caption { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(86%, 640px); padding: 10px 16px; border-radius: 14px;
   background: #121a30e8; border: 1px solid #3a4670; font-size: 16px; text-align: center; opacity: 0; transition: opacity .25s; pointer-events: none; }
 .caption.on { opacity: 1; }
-.caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; max-height: calc(5 * 1.45em + 22px); overflow: hidden; overflow-wrap: anywhere; }
+.caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-height: calc(3 * 1.45em + 22px); overflow: hidden; overflow-wrap: anywhere; }
 .share-pill { position: absolute; top: 12px; left: 12px; display: flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 99px; background: #13233bdd; border: 1px solid #3d8f7f; font-size: 13px; }
 .share-pill i { width: 8px; height: 8px; border-radius: 50%; background: #ff5d6c; animation: glow 1.4s infinite; }
 
@@ -110,7 +110,7 @@ dialog::backdrop { background: #04070fcc; }
 .stage[data-state=listening] .state-chip { display: flex; border-color: #ff7a9a; }
 .stage[data-state=listening] .state-chip i { background: #ff7a9a; animation-duration: .6s; }
 @keyframes dot { 0%, 100% { transform: translateY(0); opacity: .45; } 50% { transform: translateY(-4px); opacity: 1; } }
-.caption { font-size: 16.5px; line-height: 1.45; box-shadow: 0 8px 26px #0007; border-radius: 16px; }
+.caption { font-size: 15.5px; line-height: 1.45; box-shadow: 0 8px 26px #0007; border-radius: 16px; max-width: min(78%, 520px); bottom: 12px; padding: 8px 14px; }
 .history { color: var(--muted); font-size: 13px; }
 .history summary { cursor: pointer; width: max-content; padding: 2px 0; list-style-position: inside; }
 .history[open] summary { margin-bottom: 8px; }

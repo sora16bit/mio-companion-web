@@ -328,7 +328,7 @@ async function say(text, emotion = 'neutral', first = null) {
   const generation = speechGeneration;
   speaking = true;
   log('mio', text);
-  caption(text);
+  caption(voiced ? parts[0] : text);
   if (avatarReady) { expression(emotion); lookAt(0, 0); }
   try {
     if (voiced) {
@@ -336,6 +336,7 @@ async function say(text, emotion = 'neutral', first = null) {
         const audio = await next;
         if (generation !== speechGeneration) return;
         if (i + 1 < parts.length) next = api('/api/tts', { text: parts[i + 1], tone: settings.tone, emotion }, true);
+        if (i > 0) caption(parts[i]); // show only the sentence she is saying now
         await playClip(audio, parts[i]);
         if (generation !== speechGeneration) return;
       }
@@ -793,7 +794,7 @@ async function finishTalking(blob) {
   playFiller();
   busy = true;
   presenter.setThinking?.(true);
-  status(t('Listening…', '聞き取り中…'));
+  status(t(`${settings.name} is listening…`, `${settings.name}が聞いています…`));
   try {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = '';
@@ -845,13 +846,13 @@ async function talkRequest(audio, mime) {
       if (!message.user) { status(t("Didn't catch that", '聞き取れませんでした')); return; }
       userTurns += 1;
       log('user', message.user);
-      status(t('Thinking…', '考え中…'));
+      status(t(`${settings.name} is thinking…`, `${settings.name}が考えています…`));
     } else if (message.turn) {
       const turn = message.turn;
       first = { part: sentences(turn.text || '')[0], promise: new Promise((resolve) => { deliver = resolve; }) };
       presenter.setThinking?.(false);
       busy = false;
-      status(t('Ready', '準備OK'));
+      status(t(`${settings.name} is here`, `${settings.name}がそばにいます`));
       if (screenStream) { lastSentSignature = signature(); lastRemarkAt = Date.now(); }
       // speak at once; say() awaits the first clip, which arrives on the next line
       spoken = say(turn.text || t('Hmm, say that again?', 'ん、もう一回言って？'), turn.emotion, first);
@@ -892,7 +893,7 @@ async function chat(message) {
   log('user', message);
   busy = true;
   presenter.setThinking?.(true);
-  status(t('Thinking…', '考え中…'));
+  status(t(`${settings.name} is thinking…`, `${settings.name}が考えています…`));
   try {
     const turn = await api('/api/turn', {
       kind: 'chat', message, image: screenStream ? chatFrame() : '', history: history.slice(-9, -1),
@@ -900,7 +901,7 @@ async function chat(message) {
     });
     presenter.setThinking?.(false);
     busy = false;
-    status(t('Ready', '準備OK'));
+    status(t(`${settings.name} is here`, `${settings.name}がそばにいます`));
     if (screenStream) { lastSentSignature = signature(); lastRemarkAt = Date.now(); }
     await say(turn.text || t('Hmm, say that again?', 'ん、もう一回言って？'), turn.emotion);
   } catch (error) {
@@ -1135,7 +1136,7 @@ async function greet() {
   if (greeted) return;
   greeted = true;
   for (let i = 0; !avatarSettled && i < 150; i++) await sleep(200); // never wait forever on a stuck SDK download
-  status(t('Ready', '準備OK'));
+  status(t(`${settings.name} is here`, `${settings.name}がそばにいます`));
   const hello = settings.user ? t(`Hi ${settings.user}, I'm ${settings.name}!`, `やっほー${settings.user}、${settings.name}だよ！`) : t(`Hi, I'm ${settings.name}!`, `やっほー、${settings.name}だよ！`);
   let line = `${hello} ${t("Share a screen and I'll keep you company.", '画面を共有してくれたら、一緒に見てるね。')}`;
   if (memory?.notes?.length) {
