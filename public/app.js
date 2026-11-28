@@ -191,7 +191,7 @@ async function loadAvatar() {
   const head = presenter.getBoneTransform?.('head');
   if (!result?.success || !head) throw new Error('avatar_failed');
   const [x, y, z] = head.position;
-  presenter.setCameraOrbit?.({ target: { point: [x, y - 0.03, z] }, distance: 1.05, yaw: 0, pitch: 2, fov: 30 });
+  presenter.setCameraOrbit?.({ target: { point: [x, y - 0.07, z] }, distance: 1.2, yaw: 0, pitch: 2, fov: 30 }); // bust shot with headroom, chest to just above the head
   fade('relaxed', 0.2, 0);
   await sleep(1200); // let the SDK's own loading ring fade before revealing her
   avatarReady = true;
@@ -200,24 +200,92 @@ async function loadAvatar() {
   void unlockAudio(); // the passcode click may have come before the SDK existed
 }
 
+// Her room at the visitor's real hour, painted once with canvas 2D (no assets). The SDK wraps this image around the
+// camera, so the stage only shows its middle (about x 400..880, y 195..365 of 1280x720) stretched ~2x wide and ~3.4x
+// tall. So the room is designed in "stage space" (944x575, the main stage) and mapped through one transform. Everything
+// is soft and low contrast: her face stays the sharpest thing, the area behind her head and the caption zone stay calm.
+// `?hour=N` overrides the clock for previews.
 async function backdrop() {
   const canvas = document.createElement('canvas');
   canvas.width = 1280; canvas.height = 720;
   const g = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
-  g.fillStyle = '#0d1222'; g.fillRect(0, 0, w, h);
-  const sky = g.createRadialGradient(w / 2, h * 0.95, 0, w / 2, h * 0.95, w * 0.62);
-  sky.addColorStop(0, '#2a3354'); sky.addColorStop(0.5, '#141c33'); sky.addColorStop(1, '#0d1222');
-  g.fillStyle = sky; g.fillRect(0, 0, w, h);
-  const glow = g.createRadialGradient(w / 2, h * 0.7, 0, w / 2, h * 0.7, w * 0.4);
-  glow.addColorStop(0, '#2477724f'); glow.addColorStop(1, '#24777200');
-  g.fillStyle = glow; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#a8b8e540';
-  for (let yy = 20; yy < h; yy += 40) for (let xx = 20; xx < w; xx += 40) {
-    const edge = Math.hypot((xx - w / 2) / (w * 0.45), (yy - h / 2) / (h * 0.45));
-    if (edge > 0.6) { g.globalAlpha = Math.min(1, (edge - 0.6) * 2); g.beginPath(); g.arc(xx, yy, 1.4, 0, Math.PI * 2); g.fill(); }
+  const q = new URLSearchParams(location.search).get('hour');
+  const hour = q !== null && q !== '' && Number.isFinite(Number(q)) ? Number(q) : new Date().getHours();
+  const P = hour >= 5 && hour < 8 ? { // dawn
+    wallTop: '#575071', wallBot: '#7a6468', skyTop: '#7a82b4', skyBot: '#f2bb9c', lamp: '#ffc98a', lampA: 0.3, sun: '#ffe2b8', dim: 0.5, night: false }
+    : hour >= 8 && hour < 16 ? { // day
+    wallTop: '#66748c', wallBot: '#85838a', skyTop: '#8fbbe0', skyBot: '#dcebf2', lamp: '#ffe6b0', lampA: 0.16, sun: '#fff4cc', dim: 0.5, night: false }
+    : hour >= 16 && hour < 20 ? { // sunset
+    wallTop: '#54456a', wallBot: '#785860', skyTop: '#665f9c', skyBot: '#f4905f', lamp: '#ffb877', lampA: 0.34, sun: '#ffc27a', dim: 0.55, night: false }
+    : { // night
+    wallTop: '#262c52', wallBot: '#363250', skyTop: '#0e1535', skyBot: '#2c3a74', lamp: '#ffb468', lampA: 0.4, sun: '#e8ecff', dim: 0.6, night: true };
+  const lin = (x0, y0, x1, y1, stops) => { const gr = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr; };
+  const blur = (px) => { try { g.filter = px ? `blur(${px}px)` : 'none'; } catch { /* unsupported: details stay crisp but faint */ } };
+  const rr = (x, y, rw, rh, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + rw, y, x + rw, y + rh, r); g.arcTo(x + rw, y + rh, x, y + rh, r); g.arcTo(x, y + rh, x, y, r); g.arcTo(x, y, x + rw, y, r); g.closePath(); };
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  // far wall everywhere (in case the stage shows more than the middle), then switch to stage space
+  g.fillStyle = lin(0, 0, 0, h, [[0, P.wallTop], [1, P.wallBot]]); g.fillRect(0, 0, w, h);
+  g.save(); g.translate(640, 278); g.scale(1 / 1.98, 1 / 3.4); g.translate(-472, -287);
+  const SW = 944, SH = 575, X0 = -400, Y0 = -400; // stage space, with margin
+  g.fillStyle = lin(0, 0, 0, SH, [[0, P.wallTop], [1, P.wallBot]]); g.fillRect(X0, Y0, SW + 800, SH + 800);
+
+  // window, right of her shoulder, below the UI card
+  const wx = 735, wy = 128, ww = 170, wh = 215;
+  blur(2);
+  g.save(); rr(wx, wy, ww, wh, 12); g.clip();
+  g.fillStyle = lin(0, wy, 0, wy + wh, [[0, P.skyTop], [1, P.skyBot]]); g.fillRect(wx, wy, ww, wh);
+  if (P.night) {
+    for (let i = 0; i < 34; i++) { const sx = wx + 8 + rnd() * (ww - 16), sy = wy + 8 + rnd() * (wh * 0.72), r = 0.9 + rnd() * 1.5;
+      g.fillStyle = `rgba(235,240,255,${0.4 + rnd() * 0.5})`; g.beginPath(); g.arc(sx, sy, r, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#e9ecff'; g.beginPath(); g.arc(wx + 118, wy + 52, 15, 0, Math.PI * 2); g.fill(); // crescent moon
+    g.fillStyle = P.skyTop; g.beginPath(); g.arc(wx + 125, wy + 47, 13, 0, Math.PI * 2); g.fill();
+  } else {
+    const low = hour >= 16 && hour < 20 || hour < 8, sy0 = low ? wy + wh - 30 : wy + 60;
+    const sg = g.createRadialGradient(wx + 105, sy0, 3, wx + 105, sy0, 95);
+    sg.addColorStop(0, P.sun); sg.addColorStop(1, '#ffffff00'); g.fillStyle = sg; g.fillRect(wx, wy, ww, wh);
+    g.fillStyle = 'rgba(255,255,255,0.4)'; for (const [cx, cy, cw] of [[wx + 45, wy + 60, 40], [wx + 115, wy + 95, 30]]) { g.beginPath(); g.ellipse(cx, cy, cw, 8, 0, 0, Math.PI * 2); g.fill(); }
   }
-  g.globalAlpha = 1;
+  g.fillStyle = P.night ? 'rgba(8,10,28,0.55)' : 'rgba(70,64,100,0.35)'; // distant rooftops
+  for (let i = 0, x = wx; x < wx + ww; i++) { const bw = 20 + (i * 17) % 18, bh = 22 + (i * 29) % 36; g.fillRect(x, wy + wh - bh, bw, bh); x += bw + 2; }
+  g.restore();
+  g.strokeStyle = 'rgba(34,28,44,0.55)'; g.lineWidth = 7; rr(wx, wy, ww, wh, 12); g.stroke();
+  g.lineWidth = 4; g.beginPath(); g.moveTo(wx + ww / 2, wy); g.lineTo(wx + ww / 2, wy + wh); g.moveTo(wx, wy + wh * 0.5); g.lineTo(wx + ww, wy + wh * 0.5); g.stroke();
+  g.fillStyle = 'rgba(34,28,44,0.5)'; g.fillRect(wx - 10, wy + wh + 2, ww + 20, 8); // sill
+  g.fillStyle = 'rgba(24,38,40,0.55)'; // plant on the sill
+  for (let i = 0; i < 7; i++) { g.save(); g.translate(wx + 22, wy + wh); g.rotate(-0.9 + i * 0.3); g.beginPath(); g.ellipse(0, -28, 7, 24, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
+  g.fillStyle = 'rgba(46,34,36,0.6)'; rr(wx + 8, wy + wh - 12, 28, 16, 4); g.fill();
+
+  // shelf line and a mug, low on the left
+  blur(2);
+  g.fillStyle = 'rgba(24,18,30,0.4)'; g.fillRect(36, 392, 210, 6);
+  const cols = ['rgba(130,100,120,0.45)', 'rgba(100,120,140,0.45)', 'rgba(150,120,100,0.45)', 'rgba(110,130,110,0.45)'];
+  for (let i = 0; i < 6; i++) { const bh = 36 + (i * 13) % 20; g.fillStyle = cols[i % 4]; g.fillRect(52 + i * 14, 392 - bh, 11, bh); }
+  g.fillStyle = 'rgba(200,160,130,0.45)'; rr(180, 370, 24, 22, 4); g.fill();
+
+  // lamp on the left: warm pool of light on the wall, then the shade
+  blur(6);
+  const lg = g.createRadialGradient(95, 215, 4, 95, 215, 300);
+  lg.addColorStop(0, P.lamp); lg.addColorStop(1, '#ffffff00');
+  g.globalAlpha = P.lampA * 1.7; g.fillStyle = lg; g.fillRect(-200, -200, 640, 900); g.globalAlpha = 1;
+  blur(2);
+  g.fillStyle = 'rgba(26,20,26,0.5)'; g.fillRect(91, 268, 7, 100);
+  g.fillStyle = P.lamp; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(62, 268); g.lineTo(128, 268); g.lineTo(114, 222); g.lineTo(76, 222); g.closePath(); g.fill(); g.globalAlpha = 1;
+
+  // soft string-light bokeh at the sides (inside the mini window's centre crop, but never behind her head)
+  blur(5);
+  for (const [bx, by, br] of [[262, 150, 16], [292, 215, 11], [250, 290, 13], [686, 175, 13], [662, 250, 10], [700, 330, 14]]) {
+    g.fillStyle = P.lamp; g.globalAlpha = P.night ? 0.2 : 0.1; g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill(); }
+  g.globalAlpha = 1; blur(0);
+
+  // bottom scrim keeps the caption zone dark and quiet; gentle lift behind her; vignette at the edges
+  g.fillStyle = lin(0, SH * 0.6, 0, SH, [[0, 'rgba(14,12,26,0)'], [1, 'rgba(14,12,26,0.6)']]); g.fillRect(X0, SH * 0.6, SW + 800, SH);
+  const calm = g.createRadialGradient(472, 230, 30, 472, 230, 300);
+  calm.addColorStop(0, 'rgba(255,230,205,0.08)'); calm.addColorStop(1, 'rgba(255,230,205,0)'); g.fillStyle = calm; g.fillRect(0, 0, SW, SH);
+  const vg = g.createRadialGradient(472, 287, 200, 472, 287, 560);
+  vg.addColorStop(0, 'rgba(10,8,22,0)'); vg.addColorStop(1, 'rgba(10,8,22,0.4)'); g.fillStyle = vg; g.fillRect(X0, Y0, SW + 800, SH + 800);
+  g.restore();
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
 
