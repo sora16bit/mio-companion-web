@@ -15,7 +15,7 @@ createServer(async (req, res) => {
     const chunks = []; for await (const c of req) chunks.push(c);
     req.body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString() || '{}') : {};
     const shim = { status(code) { res.statusCode = code; return shim; }, setHeader: (k, v) => res.setHeader(k, v),
-      json(v) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)); }, send(v) { res.end(v); } };
+      json(v) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)); }, send(v) { res.end(v); }, write(v) { return res.write(v); }, end(v) { res.end(v); } };
     try { (await import(`./api/${name}.js`)).default(req, shim); } catch (e) { res.statusCode = 500; res.end(String(e)); }
     return;
   }
