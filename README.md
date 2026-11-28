@@ -8,12 +8,17 @@ Built in one day for **Build Your Own AI Companion** (AI Tinkerers Tokyo × Perx
 
 ## What it does
 
-- **Share a tab, a window or your whole screen** with the browser's own picker. Only that is used; nothing is stored.
-- **She speaks up on her own** when the screen changes to something worth a remark (one short sentence, at most
-  every ~12 s), and stays quiet on unchanged, routine or sensitive screens.
-- **Hold Space (or the button) and talk.** She hears you, looks at the shared screen, and answers in her voice.
+- **Share a tab, a window or your whole screen** with the browser's own picker. A three-step guide shows the way, and
+  a live "Mio sees this" preview shows exactly what she gets. Only that is used; nothing is recorded or stored.
+- **She speaks up on her own** when the screen changes to something worth a remark: an opinion, a small catch, a
+  cheer or a question in one short sentence, at most every ~12 s. She stays quiet on unchanged, routine or sensitive
+  screens, and you can pause her remarks without stopping the share.
+- **Hold Space (or the button) and talk.** She leans in to listen, acknowledges you the moment you stop, looks at the
+  shared screen, and answers in her voice.
+- **A mini window that stays on top** of your other apps (Document Picture-in-Picture), like a call's floating
+  window: her face, captions, hold-to-talk, and a chat panel for typing. It scales with its size.
 - **A face that fits the moment:** her own VRM, her own idle / talking / listening motions, lip sync to her voice,
-  and expressions that follow the mood of each reply.
+  eased expressions that follow the mood of each reply, and a glance toward your screen when she looks at it.
 - **Settings:** her name, way of talking (cheerful, gentle, cool, polite), language (English / Japanese), and how
   often she speaks up.
 
@@ -21,8 +26,8 @@ Built in one day for **Build Your Own AI Companion** (AI Tinkerers Tokyo × Perx
 
 | Part | What we used |
 | --- | --- |
-| Avatar | **Perxona Connect Kit** Presenter SDK in **Direct mode**: `initializeDirectWithBlobs` with our own VRM 1.0 and our own VRMA motions (3 idle variants, 2 talking, 1 listening), `presentDirect` to lip-sync our TTS audio, `setExpressionWeight` for emotion, `setCameraOrbit` for framing, `setThinking` while she thinks |
-| Voice | **ElevenLabs** text-to-speech (`eleven_flash_v2_5`), sentence by sentence so she starts talking sooner |
+| Avatar | **Perxona Connect Kit** Presenter SDK in **Direct mode**: `initializeDirectWithBlobs` with our own VRM 1.0 and our own VRMA motions (3 idle variants, 2 talking, 1 listening), `presentDirect` to lip-sync our TTS audio, `setExpressionWeight` for emotion and gaze, `setCameraOrbit` for framing, `setListening` / `setThinking` while she listens and thinks |
+| Voice | **ElevenLabs** text-to-speech (`eleven_flash_v2_5`), sentence by sentence so she starts talking sooner; a spoken turn is one streamed request (hear, think, first sentence of audio). Falls back to an OpenAI voice if ElevenLabs is unavailable |
 | Eyes and brain | OpenAI Responses API with a strict JSON schema (`speak`/`silent`, text, emotion); speech-to-text for hold-to-talk |
 | Hosting | Vercel: static page + serverless functions in `api/` |
 
@@ -34,6 +39,7 @@ demo passcode and rate-limit each client.
 ```bash
 cp .env.example .env.local   # fill in DEMO_PASSCODE, OPENAI_API_KEY, ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID
 node dev-server.mjs          # http://127.0.0.1:4400
+# end-to-end checks in headless Edge (Windows): node tools/e2e.mjs, node tools/voice-e2e.mjs
 ```
 
 Deploy: import the repo into Vercel (no build step), add the same variables, deploy.

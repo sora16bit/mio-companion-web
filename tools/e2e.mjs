@@ -19,7 +19,7 @@ ws.addEventListener('message', ({ data }) => { const m = JSON.parse(data); if (m
 const send = (method, params = {}) => new Promise((res) => { pending.set(++id, res); ws.send(JSON.stringify({ id, method, params })); });
 const js = async (e) => { const r = await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true, userGesture: true }); return r?.result?.value ?? r?.exceptionDetails?.exception?.description ?? r; };
 await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable'); await send('Network.setCacheDisabled', { cacheDisabled: true });
-await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
+await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 900, deviceScaleFactor: Number(process.env.DSF || 1), mobile: false });
 await send('Page.navigate', { url: APP_URL });
 await sleep(3000);
 console.log('gate open:', await js(`document.getElementById('gate').open`));
@@ -35,6 +35,7 @@ await js(`(() => {
   navigator.mediaDevices.getDisplayMedia = async () => c.captureStream(5);
   return 'ok';
 })()`);
+console.log('avatar canvas:', await js(`(() => { const f = (r) => { for (const e of r.querySelectorAll('*')) { if (e.tagName === 'CANVAS') return e; const i = e.shadowRoot && f(e.shadowRoot); if (i) return i; } return null; }; const c = f(document.getElementById('presenter')); return c ? c.width + 'x' + c.height + ' css ' + c.clientWidth + 'x' + c.clientHeight + ' dpr ' + window.devicePixelRatio : 'none'; })()`));
 writeFileSync(OUT + 'main-cold.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 await js(`document.getElementById('share').click()`);
 const t0 = Date.now(); const seen = new Set();

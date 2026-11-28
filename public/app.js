@@ -2,6 +2,15 @@
 // ElevenLabs gives her a voice; OpenAI looks at the screen the user chose to share.
 const SDK = 'https://cdn.perxona.ai/asia/prod/connect/latest/widget/entry/presenter.js';
 
+// On high-DPI displays (200% scaling) the 3D canvas would render four times the pixels and feel heavy.
+// The renderer reads devicePixelRatio, so report at most 1.5: still sharp, about half the work at 200%.
+{
+  const real = window.devicePixelRatio || 1;
+  if (real > 1.5) {
+    try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 1.5 }); } catch { /* keep the real value */ }
+  }
+}
+
 // The always-on-top mini window shows her while this tab is in the background. Browsers stop
 // requestAnimationFrame in hidden tabs, which would freeze her, so while the mini window is open the
 // animation frames come from that (visible) window instead. Installed before the SDK loads.
@@ -117,6 +126,15 @@ function caption(text) {
   if (text) captionTimer = setTimeout(() => { for (const target of [el, mini?.caption].filter(Boolean)) target.classList.remove('on'); }, Math.max(4000, text.length * 90));
 }
 
+/** A sentence the user can act on, for the errors they can do something about. */
+function explain(error) {
+  const code = error?.message || '';
+  if (code === 'rate_limited') return t('Too many requests from this network right now. Give her a minute and try again.', 'この回線からのリクエストが多すぎます。1分ほど待ってからもう一度。');
+  if (code === 'bad_passcode') return t('The passcode stopped working. Please enter it again.', '合言葉が無効になりました。もう一度入力してください。');
+  if (code === 'TimeoutError' || /timed out|aborted/i.test(code)) return t('The connection is slow. Try again.', '通信が遅いようです。もう一度試してください。');
+  return t(`Something went wrong (${code})`, `うまくいきませんでした (${code})`);
+}
+
 async function api(path, body, binary = false) {
   const response = await fetch(path, {
     method: 'POST',
@@ -126,6 +144,13 @@ async function api(path, body, binary = false) {
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
+    if (detail.error === 'bad_passcode') {
+      // the passcode stopped working mid-session: ask for it again instead of failing silently
+      passcode = '';
+      localStorage.removeItem('mio-passcode');
+      const gateDialog = $('gate');
+      if (!gateDialog.open) gateDialog.showModal();
+    }
     throw new Error(detail.error || `http_${response.status}`);
   }
   return binary ? response.arrayBuffer() : response.json();
@@ -494,13 +519,14 @@ async function glance(force = false) {
   if (!screenStream || busy || speaking || recording || !passcode || sharePaused) return;
   const current = signature();
   if (!current) return; // first frame not decoded yet: try again on the next tick
-  if (firstGlance) { firstGlance = false; force = true; }
   const now = Date.now();
   const moving = changedTiles(current, previousSignature) >= 12;
   previousSignature = current;
   const differs = changedTiles(current, lastSentSignature) >= 14; // compared with what she last looked at, so a change during the cooldown is not forgotten
   if (differs) changeSeenAt ||= now; else changeSeenAt = 0;
   if (now - lastGlanceAt < 4000) return; // hard bound on API use
+  const first = firstGlance; // the screen was just shared: she always acknowledges it
+  if (first) { firstGlance = false; force = true; }
   if (!force) {
     if (!differs || settings.talk === 'asked' || now - lastRemarkAt < cooldown()) return;
     if (moving && now - changeSeenAt < 8000) return; // wait for a steady frame, but never more than 8 s: a video never settles
@@ -513,7 +539,7 @@ async function glance(force = false) {
   const turnAtStart = userTurns;
   if (avatarReady) lookAt(0.75, 0.25); // she visibly looks over at the screen
   try {
-    const turn = await api('/api/turn', { kind: 'observe', image: frameJpeg(), surface: screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface || '', name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
+    const turn = await api('/api/turn', { kind: 'observe', first, image: frameJpeg(), surface: screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface || '', name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
     if (avatarReady) lookAt(0, 0);
     // the user started talking or typing meanwhile: their turn wins, drop this remark
     if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns && !sharePaused) {
@@ -625,7 +651,7 @@ async function finishTalking(blob) {
       if (text) await chat(text);
     }
   } catch (error) {
-    status(t(`Didn't catch that (${error.message})`, `聞き取れませんでした (${error.message})`));
+    status(error.message === 'rate_limited' || error.message === 'bad_passcode' ? explain(error) : t(`Didn't catch that (${error.message})`, `聞き取れませんでした (${error.message})`));
   } finally {
     busy = false;
     presenter.setThinking?.(false);
@@ -719,7 +745,7 @@ async function chat(message) {
     if (screenStream) { lastSentSignature = signature(); lastRemarkAt = Date.now(); }
     await say(turn.text || t('Hmm, say that again?', 'ん、もう一回言って？'), turn.emotion);
   } catch (error) {
-    status(t(`Something went wrong (${error.message})`, `うまくいきませんでした (${error.message})`));
+    status(explain(error));
   } finally {
     busy = false;
     presenter.setThinking?.(false);
