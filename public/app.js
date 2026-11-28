@@ -137,6 +137,7 @@ function log(role, text) {
   while (feed.children.length > 60) feed.firstElementChild.remove();
   feed.scrollTop = feed.scrollHeight;
   setTimeout(() => line.classList.add('old'), 16_000);
+  if (typeof feedHidden !== 'undefined' && feedHidden) { feedUnread = true; renderFeedToggle(); }
   if (mini?.feed) {
     const small = mini.feed.ownerDocument.importNode(item, true);
     mini.feed.append(small);
@@ -1098,16 +1099,29 @@ async function chat(message) {
 
 // ---------------------------------------------------------------- wiring
 $('share').addEventListener('click', () => void toggleShare());
+let feedHidden = false;
+try { feedHidden = localStorage.getItem('mio-feed-hidden') === '1'; } catch { /* storage blocked */ }
+let feedUnread = false;
+/** The same comments switch on the main stage and in the mini window: one state, an unread dot while hidden. */
 function renderFeedToggle() {
-  const hidden = localStorage.getItem('mio-feed-hidden') === '1';
-  $('feed').hidden = hidden;
-  $('feed-toggle').textContent = hidden ? t('💬 Show chat', '💬 コメントを表示') : t('Hide chat', 'コメントを隠す');
-  $('feed-toggle').setAttribute('aria-pressed', String(!hidden));
+  const title = feedHidden ? t('Show comments', 'コメントを表示') : t('Hide comments', 'コメントを隠す');
+  $('feed').hidden = feedHidden;
+  for (const button of [$('feed-toggle'), mini?.feedToggle].filter(Boolean)) {
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.setAttribute('aria-pressed', String(!feedHidden));
+    button.classList.toggle('off', feedHidden);
+    button.classList.toggle('unread', feedHidden && feedUnread);
+  }
+  if (mini?.feed) mini.feed.hidden = feedHidden;
 }
-$('feed-toggle').addEventListener('click', () => {
-  try { localStorage.setItem('mio-feed-hidden', localStorage.getItem('mio-feed-hidden') === '1' ? '0' : '1'); } catch { /* storage blocked */ }
+function toggleFeed() {
+  feedHidden = !feedHidden;
+  feedUnread = false;
+  try { localStorage.setItem('mio-feed-hidden', feedHidden ? '1' : '0'); } catch { /* storage blocked */ }
   renderFeedToggle();
-});
+}
+$('feed-toggle').addEventListener('click', toggleFeed);
 renderFeedToggle();
 $('sample').addEventListener('click', () => void startSample());
 const talk = $('talk');
@@ -1183,7 +1197,8 @@ async function toggleMini() {
     <div class="mini-state" aria-hidden="true"></div>
     <div class="mini-bar">
       <button type="button" class="talk"><span class="mic"></span><span class="mini-talk-label"></span></button>
-      <button type="button" class="ghost mini-chat-toggle" aria-expanded="false">💬</button>
+      <button type="button" class="ghost mini-chat-toggle" aria-expanded="false">⌨</button>
+      <button type="button" class="ghost feed-switch mini-feed-toggle">💬<i></i></button>
       <button type="button" class="ghost mini-share"></button>
     </div>`;
   const view = doc.querySelector('video');
@@ -1193,7 +1208,7 @@ async function toggleMini() {
     caption: doc.querySelector('.caption'), talk: doc.querySelector('.talk'), talkLabel: doc.querySelector('.mini-talk-label'),
     share: doc.querySelector('.mini-share'), pill: doc.querySelector('.share-pill'), status: doc.querySelector('.mini-status'),
     chat: doc.querySelector('.mini-chat'), log: doc.querySelector('.log'), input: doc.querySelector('.chat input'),
-    toggle: doc.querySelector('.mini-chat-toggle'), send: doc.querySelector('.chat button'), last: doc.querySelector('.mini-last'), feed: doc.querySelector('.feed'),
+    toggle: doc.querySelector('.mini-chat-toggle'), send: doc.querySelector('.chat button'), last: doc.querySelector('.mini-last'), feed: doc.querySelector('.feed'), feedToggle: doc.querySelector('.mini-feed-toggle'),
   };
   mini.status.textContent = $('status').textContent;
   if ($('caption').classList.contains('on')) { mini.caption.textContent = $('caption').textContent; mini.caption.classList.add('on'); }
@@ -1204,6 +1219,8 @@ async function toggleMini() {
   mini.talk.addEventListener('pointerup', stopTalking);
   mini.talk.addEventListener('pointercancel', stopTalking);
   mini.share.addEventListener('click', () => void toggleShare());
+  mini.feedToggle.addEventListener('click', toggleFeed);
+  renderFeedToggle();
   doc.querySelector('.mini-chat-close').setAttribute('aria-label', t('Back to voice', '声に戻る'));
   doc.querySelector('.mini-chat-close').addEventListener('click', () => mini.toggle.click());
   doc.querySelector('.mini-chat-toggle').addEventListener('click', () => {
