@@ -137,6 +137,13 @@ function log(role, text) {
   while (feed.children.length > 60) feed.firstElementChild.remove();
   feed.scrollTop = feed.scrollHeight;
   setTimeout(() => line.classList.add('old'), 16_000);
+  if (mini?.feed) {
+    const small = mini.feed.ownerDocument.importNode(item, true);
+    mini.feed.append(small);
+    while (mini.feed.children.length > 40) mini.feed.firstElementChild.remove();
+    mini.feed.scrollTop = mini.feed.scrollHeight;
+    setTimeout(() => small.classList.add('old'), 16_000);
+  }
   if (mini) { mini.log.prepend(mini.log.ownerDocument.importNode(item, true)); mini.log.scrollTop = 0; if (role === 'user') mini.last.textContent = `${t('You', 'あなた')}: ${text}`; }
   for (const list of [$('log'), mini?.log]) while (list && list.children.length > 80) list.lastElementChild.remove();
   if (history.length > 200) history.splice(0, history.length - 200);
@@ -1154,6 +1161,7 @@ async function toggleMini() {
     <div class="share-pill" hidden><i></i><span></span></div>
     <div class="mini-status"></div>
     <div class="caption"></div>
+    <ol class="feed"></ol>
     <section class="mini-chat" hidden>
       <ol class="log"></ol>
       <div class="mini-last"></div>
@@ -1172,11 +1180,13 @@ async function toggleMini() {
     caption: doc.querySelector('.caption'), talk: doc.querySelector('.talk'), talkLabel: doc.querySelector('.mini-talk-label'),
     share: doc.querySelector('.mini-share'), pill: doc.querySelector('.share-pill'), status: doc.querySelector('.mini-status'),
     chat: doc.querySelector('.mini-chat'), log: doc.querySelector('.log'), input: doc.querySelector('.chat input'),
-    toggle: doc.querySelector('.mini-chat-toggle'), send: doc.querySelector('.chat button'), last: doc.querySelector('.mini-last'),
+    toggle: doc.querySelector('.mini-chat-toggle'), send: doc.querySelector('.chat button'), last: doc.querySelector('.mini-last'), feed: doc.querySelector('.feed'),
   };
   mini.status.textContent = $('status').textContent;
   if ($('caption').classList.contains('on')) { mini.caption.textContent = $('caption').textContent; mini.caption.classList.add('on'); }
   for (const node of $('log').children) mini.log.append(doc.importNode(node, true));
+  for (const node of [...$('feed').children].slice(-6)) { const copy = doc.importNode(node, true); copy.classList.add('old'); mini.feed.append(copy); }
+  mini.feed.scrollTop = mini.feed.scrollHeight;
   mini.talk.addEventListener('pointerdown', (event) => { event.preventDefault(); mini.talk.setPointerCapture(event.pointerId); void startTalking(); });
   mini.talk.addEventListener('pointerup', stopTalking);
   mini.talk.addEventListener('pointercancel', stopTalking);

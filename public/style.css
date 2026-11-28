@@ -194,3 +194,13 @@ body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; pos
 .mini-state { position: absolute; inset: 0; pointer-events: none; border: 2px solid transparent; transition: border-color .2s ease, box-shadow .2s ease; }
 body.mini[data-state=listening] .mini-state { border-color: #ff7a9a; box-shadow: inset 0 0 22px #ff7a9a44; }
 body.mini[data-state=thinking] .mini-state { border-color: #c4ccff55; }
+
+/* mini window: the same stream-style feed instead of a caption over her */
+.mini .caption { display: none !important; }
+.mini .feed { left: .55em; right: 28%; bottom: 3.7em; width: auto; max-height: 46%; gap: .35em; padding: 0 .2em 0 0; }
+.mini .feed li { font-size: .82em; line-height: 1.35; padding: .4em .65em; border-radius: .8em; animation: none; }
+.mini .feed li b { font-size: .9em; margin-right: .4em; }
+.mini.chatting .feed { bottom: 3.9em; }
+.mini.chatting .mini-last { display: none; }
+@media (max-width: 260px) { .mini .feed { right: 8%; } }
+@media (max-height: 230px) { .mini .feed { max-height: 40%; } .mini .feed li { font-size: .76em; } }
