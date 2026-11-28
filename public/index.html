@@ -22,6 +22,7 @@
       <sv-presenter id="presenter"></sv-presenter>
       <div class="boot-glow" aria-hidden="true"></div>
       <button type="button" id="wake" class="wake" hidden>▶  Say hi to Mio</button>
+      <div class="state-chip" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="caption" id="caption" aria-live="polite"></div>
       <video id="screen" muted playsinline hidden></video>
       <div class="share-pill" id="share-pill" hidden><i></i><span id="share-label">Sharing</span></div>
@@ -58,11 +59,14 @@
     </section>
 
     <section class="hint" id="hint">
-      Share a tab, window or your whole screen. Mio reacts when something new appears. Nothing is recorded or stored.
+      She reacts when something new appears on the screen you share. Nothing is recorded or stored.
       <button type="button" id="sample" class="link">No screen handy? Try a sample screen.</button>
     </section>
 
-    <ol class="log" id="log" aria-label="Conversation"></ol>
+    <details class="history">
+      <summary>Conversation</summary>
+      <ol class="log" id="log" aria-label="Conversation"></ol>
+    </details>
   </main>
 
   <dialog id="settings" aria-labelledby="settings-title">

@@ -19,7 +19,7 @@ button { cursor: pointer; }
 .primary { background: var(--accent); color: #141a33; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 650; }
 .primary:hover { filter: brightness(1.06); }
 
-.stage { position: relative; height: min(58vh, 520px); border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #0d1222; }
+.stage { position: relative; height: min(64vh, 600px); border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #0d1222; }
 .stage sv-presenter { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .7s ease; }
 .stage[data-booting=false] sv-presenter { opacity: 1; }
 .boot-glow { position: absolute; left: 50%; top: 45%; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%;
@@ -99,6 +99,24 @@ dialog::backdrop { background: #04070fcc; }
   background: var(--accent); color: #141a33; font-size: 19px; font-weight: 700; box-shadow: 0 8px 30px #0009; animation: wake-pulse 1.8s ease-in-out infinite; }
 @keyframes wake-pulse { 0%, 100% { box-shadow: 0 8px 30px #0009, 0 0 0 0 #c4ccff66; } 50% { box-shadow: 0 8px 30px #0009, 0 0 0 14px #c4ccff00; } }
 
+/* ---- finish: what she is doing, a speech-bubble caption, a quieter page */
+.stage { transition: box-shadow .25s ease, border-color .25s ease; }
+.stage[data-state=listening] { border-color: #ff7a9a; box-shadow: 0 0 0 2px #ff7a9a55, 0 0 34px #ff7a9a33; }
+.stage[data-state=speaking] { border-color: #6fd6c0; box-shadow: 0 0 0 1px #6fd6c044; }
+.state-chip { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: none; gap: 6px; padding: 8px 12px; border-radius: 99px; background: #121a30d9; border: 1px solid #3a4670; }
+.state-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: dot 1s ease-in-out infinite; }
+.state-chip i:nth-child(2) { animation-delay: .15s; } .state-chip i:nth-child(3) { animation-delay: .3s; }
+.stage[data-state=thinking] .state-chip { display: flex; }
+.stage[data-state=listening] .state-chip { display: flex; border-color: #ff7a9a; }
+.stage[data-state=listening] .state-chip i { background: #ff7a9a; animation-duration: .6s; }
+@keyframes dot { 0%, 100% { transform: translateY(0); opacity: .45; } 50% { transform: translateY(-4px); opacity: 1; } }
+.caption { font-size: 16.5px; line-height: 1.45; box-shadow: 0 8px 26px #0007; border-radius: 16px; }
+.history { color: var(--muted); font-size: 13px; }
+.history summary { cursor: pointer; width: max-content; padding: 2px 0; list-style-position: inside; }
+.history[open] summary { margin-bottom: 8px; }
+.hint { font-size: 13px; }
+.foot { font-size: 11.5px; opacity: .85; }
+
 /* always-on-top mini window (Document Picture-in-Picture): every size is in em, and the base font follows the window */
 body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; position: relative; font-size: clamp(9px, 4vmin, 15px); }
 .mini-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; background: #0d1222; }
@@ -119,7 +137,8 @@ body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; pos
 .mini-chat .chat { gap: .4em; }
 .mini-chat .chat input { font-size: .9em; padding: .5em .65em; border-radius: .7em; }
 .mini-chat .chat button { font-size: .9em; padding: .4em .7em; border-radius: .7em; }
-.mini.chatting .caption { display: none; }
+.mini.chatting .caption { bottom: 5.9em; }
+.mini.chatting .mini-bar { display: none; }
 @media (max-width: 250px) { .mini-share { display: none; } .mini-talk-label { font-size: .9em; } }
 @media (max-height: 210px) { .mini-status, .mini .share-pill span { display: none; } }
 
@@ -130,3 +149,14 @@ body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; pos
 .mini-bar button:focus-visible, .mini-chat input:focus-visible { outline-offset: -2px; }
 @media (min-aspect-ratio: 8/5) { .mini-video { object-fit: contain; object-position: 50% 0; } }
 .stage { contain: layout paint; }
+
+/* mini window chat: an input strip, so her face stays in view */
+.mini-chat { top: auto; bottom: .55em; background: none; border: 0; padding: 0; gap: .35em; }
+.mini-chat .log { display: none; }
+.mini-last { align-self: flex-start; max-width: 100%; padding: .25em .6em; border-radius: .7em; background: #1b2340d9; color: #c9d3ee; font-size: .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-last:empty { display: none; }
+.mini-chat .chat input { background: #0f1528f2; border: 1px solid #3a4670; color: #e8edf9; min-width: 0; flex: 1; }
+.mini-chat .chat button { background: #141b2ef2; }
+.mini-state { position: absolute; inset: 0; pointer-events: none; border: 2px solid transparent; transition: border-color .2s ease, box-shadow .2s ease; }
+body.mini[data-state=listening] .mini-state { border-color: #ff7a9a; box-shadow: inset 0 0 22px #ff7a9a44; }
+body.mini[data-state=thinking] .mini-state { border-color: #c4ccff55; }

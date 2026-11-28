@@ -112,7 +112,7 @@ function log(role, text) {
   who.textContent = role === 'user' ? t('You', 'あなた') : settings.name;
   item.append(who, document.createTextNode(text));
   $('log').prepend(item);
-  if (mini) { mini.log.prepend(mini.log.ownerDocument.importNode(item, true)); mini.log.scrollTop = 0; }
+  if (mini) { mini.log.prepend(mini.log.ownerDocument.importNode(item, true)); mini.log.scrollTop = 0; if (role === 'user') mini.last.textContent = `${t('You', 'あなた')}: ${text}`; }
   for (const list of [$('log'), mini?.log]) while (list && list.children.length > 80) list.lastElementChild.remove();
   if (history.length > 200) history.splice(0, history.length - 200);
 }
@@ -886,8 +886,10 @@ async function toggleMini() {
     <div class="caption"></div>
     <section class="mini-chat" hidden>
       <ol class="log"></ol>
-      <form class="chat" autocomplete="off"><input maxlength="500" /><button type="submit" class="ghost">↑</button></form>
+      <div class="mini-last"></div>
+      <form class="chat" autocomplete="off"><input maxlength="500" /><button type="submit" class="ghost">↑</button><button type="button" class="ghost mini-chat-close">×</button></form>
     </section>
+    <div class="mini-state" aria-hidden="true"></div>
     <div class="mini-bar">
       <button type="button" class="talk"><span class="mic"></span><span class="mini-talk-label"></span></button>
       <button type="button" class="ghost mini-chat-toggle" aria-expanded="false">💬</button>
@@ -900,7 +902,7 @@ async function toggleMini() {
     caption: doc.querySelector('.caption'), talk: doc.querySelector('.talk'), talkLabel: doc.querySelector('.mini-talk-label'),
     share: doc.querySelector('.mini-share'), pill: doc.querySelector('.share-pill'), status: doc.querySelector('.mini-status'),
     chat: doc.querySelector('.mini-chat'), log: doc.querySelector('.log'), input: doc.querySelector('.chat input'),
-    toggle: doc.querySelector('.mini-chat-toggle'), send: doc.querySelector('.chat button'),
+    toggle: doc.querySelector('.mini-chat-toggle'), send: doc.querySelector('.chat button'), last: doc.querySelector('.mini-last'),
   };
   mini.status.textContent = $('status').textContent;
   if ($('caption').classList.contains('on')) { mini.caption.textContent = $('caption').textContent; mini.caption.classList.add('on'); }
@@ -909,6 +911,8 @@ async function toggleMini() {
   mini.talk.addEventListener('pointerup', stopTalking);
   mini.talk.addEventListener('pointercancel', stopTalking);
   mini.share.addEventListener('click', () => void toggleShare());
+  doc.querySelector('.mini-chat-close').setAttribute('aria-label', t('Back to voice', '声に戻る'));
+  doc.querySelector('.mini-chat-close').addEventListener('click', () => mini.toggle.click());
   doc.querySelector('.mini-chat-toggle').addEventListener('click', () => {
     mini.chat.hidden = !mini.chat.hidden;
     doc.body.classList.toggle('chatting', !mini.chat.hidden);
@@ -940,6 +944,19 @@ async function toggleMini() {
   renderName();
 }
 $('mini-button').addEventListener('click', () => void toggleMini());
+
+function renderState() {
+  const state = recording ? 'listening' : speaking ? 'speaking' : busy ? 'thinking' : '';
+  if (stage.dataset.state !== state) stage.dataset.state = state;
+  const body = miniWindow && !miniWindow.closed ? miniWindow.document.body : null;
+  if (body && body.dataset.state !== state) body.dataset.state = state;
+}
+try {
+  const stateTicker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 150)'], { type: 'text/javascript' })));
+  stateTicker.onmessage = renderState;
+} catch {
+  setInterval(renderState, 150);
+}
 
 const settingsDialog = $('settings');
 $('settings-button').addEventListener('click', () => {
