@@ -37,6 +37,7 @@ let settings = { ...defaults, ...JSON.parse(localStorage.getItem('mio-settings')
 let passcode = localStorage.getItem('mio-passcode') || '';
 let ttsReady = false;
 let avatarReady = false;
+let avatarSettled = false; // loaded or failed: either way, stop waiting for her
 let audioUnlocked = false;
 const history = [];
 let busy = false;
@@ -48,6 +49,8 @@ let lastRemarkAt = 0;
 let lastSentSignature = null;
 let previousSignature = null;
 let firstGlance = false;
+let userTurns = 0; // bumps whenever the user talks or types
+const remarks = []; // her own recent unprompted remarks, so she does not repeat herself
 let mini = null; // elements of the always-on-top mini window
 
 const t = (en, ja) => (settings.language === 'ja' ? ja : en);
@@ -77,6 +80,7 @@ function log(role, text) {
   who.textContent = role === 'user' ? t('You', 'あなた') : settings.name;
   item.append(who, document.createTextNode(text));
   $('log').prepend(item);
+  if (mini) mini.log.prepend(mini.log.ownerDocument.importNode(item, true));
 }
 
 let captionTimer = 0;
@@ -93,6 +97,7 @@ async function api(path, body, binary = false) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-demo-passcode': passcode },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(32_000), // never leave her stuck waiting on a dead connection
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
@@ -126,6 +131,8 @@ async function loadAvatar() {
   await sleep(1200); // let the SDK's own loading ring fade before revealing her
   avatarReady = true;
   stage.dataset.booting = 'false';
+  audioUnlocked = false;
+  void unlockAudio(); // the passcode click may have come before the SDK existed
 }
 
 async function backdrop() {
@@ -147,6 +154,14 @@ async function backdrop() {
   }
   g.globalAlpha = 1;
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+}
+
+/** Where she looks: (0, 0) is at the user; x > 0 is toward the shared screen beside her. */
+function lookAt(x, y) {
+  presenter.setExpressionWeight?.('attentionLeft', Math.max(0, -x));
+  presenter.setExpressionWeight?.('attentionRight', Math.max(0, x));
+  presenter.setExpressionWeight?.('attentionUp', Math.max(0, -y));
+  presenter.setExpressionWeight?.('attentionDown', Math.max(0, y));
 }
 
 function expression(emotion) {
@@ -198,17 +213,20 @@ function stopSpeaking() {
   speechGeneration += 1;
   speechSynthesis.cancel();
   presenter.interruptPresentation?.();
+  finished?.(); // an interrupted clip never reports that it finished
+  finished = null;
+  fillerPlaying = null;
   speaking = false;
 }
 
 async function say(text, emotion = 'neutral') {
   if (!text) return;
-  if (fillerPlaying) { await fillerPlaying; fillerPlaying = null; } else stopSpeaking();
+  if (fillerPlaying) { const filler = fillerPlaying; fillerPlaying = null; await filler; } else stopSpeaking();
   const generation = speechGeneration;
   speaking = true;
   log('mio', text);
   caption(text);
-  if (avatarReady) expression(emotion);
+  if (avatarReady) { expression(emotion); lookAt(0, 0); }
   try {
     if (ttsReady && avatarReady) {
       const parts = sentences(text);
@@ -316,33 +334,51 @@ async function glance(force = false) {
   if (!force && (!steady || changedTiles(current, lastSentSignature) < 14 || Date.now() - lastRemarkAt < cooldown())) return;
   lastSentSignature = current;
   busy = true;
+  const turnAtStart = userTurns;
+  if (avatarReady) lookAt(0.75, 0.25); // she visibly looks over at the screen
   try {
-    const turn = await api('/api/turn', { kind: 'observe', image: frameJpeg(), name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, history: history.slice(-6) });
-    if (turn.decision === 'speak' && turn.text && screenStream && !recording) {
+    const turn = await api('/api/turn', { kind: 'observe', image: frameJpeg(), name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
+    if (avatarReady) lookAt(0, 0);
+    // the user started talking or typing meanwhile: their turn wins, drop this remark
+    if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns) {
+      remarks.push(turn.text);
       lastRemark = turn.text;
       lastRemarkAt = Date.now();
       busy = false;
       await say(turn.text, turn.emotion);
     }
   } catch (error) {
-    status(t(`Couldn't look: ${error.message}`, `画面を見られませんでした: ${error.message}`));
+    console.warn('glance failed', error);
   } finally {
+    if (avatarReady && !speaking) lookAt(0, 0);
     busy = false;
   }
 }
-setInterval(() => void glance(), 1500);
+// A worker's timer keeps ticking at full rate when this tab is in the background (page timers are throttled there).
+try {
+  const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1500)'], { type: 'text/javascript' })));
+  ticker.onmessage = () => void glance();
+} catch {
+  setInterval(() => void glance(), 1500);
+}
 
 // ---------------------------------------------------------------- talking
 let mic = null;
+let wantTalk = false; // true while the button or Space is held
 async function startTalking() {
+  wantTalk = true;
   if (recording || !passcode) return;
+  userTurns += 1;
   stopSpeaking();
   try {
     mic ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch {
+    wantTalk = false;
     status(t('Microphone blocked: allow it in the address bar.', 'マイクがブロックされています。アドレスバーから許可してください。'));
     return;
   }
+  // released while the permission prompt was open, or another press already started recording
+  if (!wantTalk || recording) return;
   const chunks = [];
   const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
   recording = new MediaRecorder(mic, type ? { mimeType: type } : {});
@@ -356,6 +392,7 @@ async function startTalking() {
 }
 
 function stopTalking() {
+  wantTalk = false;
   if (!recording || recording.state !== 'recording') return;
   recording.stop();
   $('talk').classList.remove('on');
@@ -386,6 +423,7 @@ async function finishTalking(blob) {
 }
 
 async function chat(message) {
+  userTurns += 1;
   log('user', message);
   busy = true;
   presenter.setThinking?.(true);
@@ -464,8 +502,13 @@ async function toggleMini() {
     <div class="share-pill" hidden><i></i><span></span></div>
     <div class="mini-status"></div>
     <div class="caption"></div>
+    <section class="mini-chat" hidden>
+      <ol class="log"></ol>
+      <form class="chat" autocomplete="off"><input maxlength="500" /><button type="submit" class="ghost">↑</button></form>
+    </section>
     <div class="mini-bar">
       <button type="button" class="talk"><span class="mic"></span><span class="mini-talk-label"></span></button>
+      <button type="button" class="ghost mini-chat-toggle" title="Type to her / see the conversation">💬</button>
       <button type="button" class="ghost mini-share"></button>
     </div>`;
   const view = doc.querySelector('video');
@@ -474,14 +517,32 @@ async function toggleMini() {
   mini = {
     caption: doc.querySelector('.caption'), talk: doc.querySelector('.talk'), talkLabel: doc.querySelector('.mini-talk-label'),
     share: doc.querySelector('.mini-share'), pill: doc.querySelector('.share-pill'), status: doc.querySelector('.mini-status'),
+    chat: doc.querySelector('.mini-chat'), log: doc.querySelector('.log'), input: doc.querySelector('.chat input'),
   };
+  for (const node of $('log').children) mini.log.append(doc.importNode(node, true));
+  mini.input.placeholder = $('message').placeholder;
   mini.pill.querySelector('span').textContent = t(`${settings.name} can see it`, `${settings.name}が見ています`);
   mini.talk.addEventListener('pointerdown', (event) => { event.preventDefault(); mini.talk.setPointerCapture(event.pointerId); void startTalking(); });
   mini.talk.addEventListener('pointerup', stopTalking);
   mini.talk.addEventListener('pointercancel', stopTalking);
   mini.share.addEventListener('click', () => void toggleShare());
-  doc.addEventListener('keydown', (event) => { if (event.code === 'Space' && !event.repeat) { event.preventDefault(); void startTalking(); } });
-  doc.addEventListener('keyup', (event) => { if (event.code === 'Space') stopTalking(); });
+  doc.querySelector('.mini-chat-toggle').addEventListener('click', () => {
+    mini.chat.hidden = !mini.chat.hidden;
+    doc.body.classList.toggle('chatting', !mini.chat.hidden);
+    if (!mini.chat.hidden) mini.input.focus();
+  });
+  doc.querySelector('.chat').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = mini.input.value.trim();
+    if (!text || !passcode) return;
+    mini.input.value = '';
+    stopSpeaking();
+    void chat(text);
+  });
+  const typing = (event) => event.target instanceof win.HTMLInputElement;
+  doc.addEventListener('keydown', (event) => { if (event.code === 'Space' && !event.repeat && !typing(event)) { event.preventDefault(); void startTalking(); } });
+  doc.addEventListener('keyup', (event) => { if (event.code === 'Space' && !typing(event)) stopTalking(); });
+  win.addEventListener('blur', stopTalking);
   win.addEventListener('pagehide', () => { miniWindow = null; mini = null; window.__rescheduleFrames(); renderName(); });
   window.__rescheduleFrames();
   renderName();
@@ -514,7 +575,8 @@ async function checkPasscode(code) {
 
 async function unlockAudio() {
   if (audioUnlocked) return;
-  try { await presenter.resumeAudioPlayback?.(); audioUnlocked = true; } catch { /* retried on the next gesture */ }
+  if (typeof presenter.resumeAudioPlayback !== 'function') return; // SDK not loaded yet: retried when she is ready
+  try { await presenter.resumeAudioPlayback(); audioUnlocked = true; } catch { /* retried on the next gesture */ }
 }
 
 const gate = $('gate');
@@ -540,7 +602,7 @@ let greeted = false;
 async function greet() {
   if (greeted) return;
   greeted = true;
-  while (!avatarReady) await sleep(200);
+  while (!avatarSettled) await sleep(200);
   status(t('Ready', '準備OK'));
   await say(t(`Hi, I'm ${settings.name}! Share a screen and I'll keep you company.`, `やっほー、${settings.name}だよ！画面を共有してくれたら、一緒に見てるね。`), 'joy');
   void prepareFillers();
@@ -550,7 +612,9 @@ document.addEventListener('pointerdown', () => void unlockAudio(), { once: false
 
 async function start() {
   renderName();
-  const avatar = loadAvatar().catch((error) => { status(`Avatar unavailable: ${error.message}`); stage.dataset.booting = 'false'; });
+  const avatar = loadAvatar()
+    .catch((error) => { console.warn('avatar failed', error); status(t('Her 3D view did not load. She can still talk; reload to retry.', '3D表示を読み込めませんでした。会話はできます。再読み込みで再試行。')); stage.dataset.booting = 'false'; })
+    .finally(() => { avatarSettled = true; });
   const known = passcode ? await checkPasscode(passcode).catch(() => ({})) : {};
   if (known.passcodeOk) {
     ttsReady = known.tts;
