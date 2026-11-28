@@ -244,18 +244,27 @@ function stopSpeaking() {
   speaking = false;
 }
 
-async function say(text, emotion = 'neutral') {
+/** `first` (optional): { part, promise } where promise resolves to the already-requested audio of the first sentence, or null. */
+async function say(text, emotion = 'neutral', first = null) {
   if (!text) return;
-  if (fillerPlaying) { const filler = fillerPlaying; fillerPlaying = null; await filler; } else stopSpeaking();
+  const parts = sentences(text);
+  const voiced = ttsReady && avatarReady;
+  // request the first sentence's voice right away; the acknowledgement filler must never delay the answer
+  let next = null;
+  if (voiced) {
+    const preloaded = first && first.part === parts[0] ? first.promise : null;
+    next = Promise.resolve(preloaded).then((audio) => audio || api('/api/tts', { text: parts[0], tone: settings.tone }, true));
+    next.catch(() => {});
+  }
+  if (fillerPlaying) await Promise.race([fillerPlaying, sleep(200)]); // let a nearly finished "Hmm," end, but never wait long
+  stopSpeaking();
   const generation = speechGeneration;
   speaking = true;
   log('mio', text);
   caption(text);
   if (avatarReady) { expression(emotion); lookAt(0, 0); }
   try {
-    if (ttsReady && avatarReady) {
-      const parts = sentences(text);
-      let next = api('/api/tts', { text: parts[0], tone: settings.tone }, true);
+    if (voiced) {
       for (let i = 0; i < parts.length; i++) {
         const audio = await next;
         if (generation !== speechGeneration) return;
@@ -499,7 +508,7 @@ async function startTalking() {
   userTurns += 1;
   stopSpeaking();
   try {
-    mic ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    mic ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   } catch {
     wantTalk = false;
     status(t('Microphone blocked: allow it in the address bar.', 'マイクがブロックされています。アドレスバーから許可してください。'));
@@ -509,7 +518,8 @@ async function startTalking() {
   if (!wantTalk || recording) return;
   const chunks = [];
   const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
-  recording = new MediaRecorder(mic, type ? { mimeType: type } : {});
+  recording = new MediaRecorder(mic, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
+  watchLevel(recording);
   recording.ondataavailable = (event) => event.data.size && chunks.push(event.data);
   recording.onstop = () => void finishTalking(new Blob(chunks, { type: recording?.mimeType || 'audio/webm' }));
   recording.start();
@@ -517,6 +527,27 @@ async function startTalking() {
   $('talk').classList.add('on');
   presenter.setThinking?.(false);
   renderName();
+}
+
+/** Remember the loudest moment of a recording so silent clips are not sent for transcription. */
+let meterContext = null;
+function watchLevel(rec) {
+  rec.peak = 0;
+  try {
+    meterContext ??= new AudioContext();
+    const source = meterContext.createMediaStreamSource(mic);
+    const analyser = meterContext.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    const timer = setInterval(() => {
+      analyser.getFloatTimeDomainData(data);
+      let sum = 0;
+      for (const v of data) sum += v * v;
+      rec.peak = Math.max(rec.peak, Math.sqrt(sum / data.length));
+    }, 40);
+    rec.addEventListener('stop', () => { clearInterval(timer); source.disconnect(); }, { once: true });
+  } catch { rec.peak = 1; } // no metering available: never block the clip
 }
 
 function stopTalking() {
@@ -527,10 +558,11 @@ function stopTalking() {
 }
 
 async function finishTalking(blob) {
-  const short = Date.now() - (recording?.startedAt || 0) < 350;
+  const { startedAt = 0, peak = 1 } = recording || {};
   recording = null;
   renderName();
-  if (short || blob.size < 1200) return;
+  if (Date.now() - startedAt < 450 || blob.size < 1200) return;
+  if (peak < 0.008) { status(t("I couldn't hear anything. Is the mic on?", '何も聞こえませんでした。マイクはオンですか？')); return; }
   playFiller();
   busy = true;
   presenter.setThinking?.(true);
@@ -540,14 +572,90 @@ async function finishTalking(blob) {
     let binary = '';
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const audio = btoa(binary);
-    const { text } = await api('/api/transcribe', { audio, mime: blob.type, language: settings.language });
-    if (text) await chat(text);
+    try {
+      await talkRequest(audio, blob.type);
+    } catch (error) {
+      if (error.talkStarted) throw error;
+      // the combined endpoint is unavailable: fall back to the separate requests
+      const { text } = await api('/api/transcribe', { audio, mime: blob.type, language: settings.language, name: settings.name });
+      if (text) await chat(text);
+    }
   } catch (error) {
     status(t(`Didn't catch that (${error.message})`, `聞き取れませんでした (${error.message})`));
   } finally {
     busy = false;
     presenter.setThinking?.(false);
   }
+}
+
+/** One request does transcription, the turn and the first sentence's voice; its lines arrive as each stage finishes. */
+async function talkRequest(audio, mime) {
+  const response = await fetch('/api/talk', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-demo-passcode': passcode },
+    body: JSON.stringify({
+      audio, mime, language: settings.language, name: settings.name, tone: settings.tone, last: lastRemark,
+      history: history.slice(-8), image: screenStream ? chatFrame() : '',
+    }),
+    signal: AbortSignal.timeout(32_000),
+  });
+  if (!response.ok || !response.body) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.error || `http_${response.status}`);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let started = false;
+  let spoken = null;
+  let first = null; // { part, promise }: the first sentence's voice, filled in when its line arrives
+  let deliver = () => {};
+  const handle = (message) => {
+    if (message.error) throw Object.assign(new Error(message.error), { talkStarted: true });
+    if ('user' in message) {
+      started = true;
+      if (!message.user) { status(t("Didn't catch that", '聞き取れませんでした')); return; }
+      userTurns += 1;
+      log('user', message.user);
+      status(t('Thinking…', '考え中…'));
+    } else if (message.turn) {
+      const turn = message.turn;
+      first = { part: sentences(turn.text || '')[0], promise: new Promise((resolve) => { deliver = resolve; }) };
+      presenter.setThinking?.(false);
+      busy = false;
+      status(t('Ready', '準備OK'));
+      if (screenStream) { lastSentSignature = signature(); lastRemarkAt = Date.now(); }
+      // speak at once; say() awaits the first clip, which arrives on the next line
+      spoken = say(turn.text || t('Hmm, say that again?', 'ん、もう一回言って？'), turn.emotion, first);
+    } else if (message.audio && first) {
+      deliver(message.part === first.part ? Uint8Array.from(atob(message.audio), (c) => c.charCodeAt(0)).buffer : null);
+    }
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      for (let k = buffer.indexOf('\n'); k >= 0; k = buffer.indexOf('\n')) {
+        const raw = buffer.slice(0, k);
+        buffer = buffer.slice(k + 1);
+        if (raw.trim()) handle(JSON.parse(raw));
+      }
+    }
+  } catch (error) {
+    error.talkStarted ||= started;
+    throw error;
+  } finally {
+    deliver(null); // no audio line (voice failed or stream cut): say() requests the voice itself
+  }
+  if (spoken) await spoken;
+}
+
+/** A smaller screenshot than the glance uses: spoken answers are about the whole screen, not its fine print. */
+function chatFrame() {
+  const width = Math.min(1024, video.videoWidth || 1024);
+  const canvas = sample(width, Math.round(width * (video.videoHeight || 576) / (video.videoWidth || 1024)));
+  return canvas ? canvas.toDataURL('image/jpeg', 0.7) : '';
 }
 
 async function chat(message) {
@@ -558,7 +666,7 @@ async function chat(message) {
   status(t('Thinking…', '考え中…'));
   try {
     const turn = await api('/api/turn', {
-      kind: 'chat', message, image: screenStream ? frameJpeg() : '', history: history.slice(-9, -1),
+      kind: 'chat', message, image: screenStream ? chatFrame() : '', history: history.slice(-9, -1),
       name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark,
     });
     presenter.setThinking?.(false);
