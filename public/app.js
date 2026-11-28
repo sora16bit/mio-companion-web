@@ -130,6 +130,13 @@ function log(role, text) {
   who.textContent = role === 'user' ? t('You', 'あなた') : settings.name;
   item.append(who, document.createTextNode(text));
   $('log').prepend(item);
+  // stream-style feed on the stage: lines stack up at the lower left instead of covering her, and can be scrolled back
+  const feed = $('feed');
+  const line = item.cloneNode(true);
+  feed.append(line);
+  while (feed.children.length > 60) feed.firstElementChild.remove();
+  feed.scrollTop = feed.scrollHeight;
+  setTimeout(() => line.classList.add('old'), 16_000);
   if (mini) { mini.log.prepend(mini.log.ownerDocument.importNode(item, true)); mini.log.scrollTop = 0; if (role === 'user') mini.last.textContent = `${t('You', 'あなた')}: ${text}`; }
   for (const list of [$('log'), mini?.log]) while (list && list.children.length > 80) list.lastElementChild.remove();
   if (history.length > 200) history.splice(0, history.length - 200);
