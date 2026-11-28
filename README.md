@@ -1,15 +1,24 @@
-# Mio — an AI companion who looks at your screen with you
+# Mio: an AI companion who looks at your screen with you
 
-Working alone at a screen all day is quiet. Mio sits beside you, sees the screen you choose to share, and talks
-with you about it: she reacts when something new shows up, and answers out loud when you hold Space and ask.
-Remove her face and voice and you have a chat box you have to remember to open; with them, she is company.
+**Mio is a 3D companion who sees the screen you share, speaks up on her own, and answers out loud, in a mini window that stays on top of your other apps.**
 
-Built in one day for **Build Your Own AI Companion** (AI Tinkerers Tokyo × Perxona × +81 Builders, 2026-11-28).
+![Mio reacting to a sample screen, with her caption and the "Mio sees this" preview](docs/hero.png)
+
+**Try it:** https://mio-companion-web.vercel.app (the demo passcode is in the submission form). No screen handy? Press
+"Try a sample screen" and she reacts to a built-in one. Hold **Space** to talk to her. Use Edge or Chrome on a desktop.
+
+Working alone at a screen all day is quiet. Remove her face and voice and you have a chat box you have to remember to
+open; with them, she is company. Built in one day for **Build Your Own AI Companion** (AI Tinkerers Tokyo x Perxona x
++81 Builders, 2026-11-28).
+
+<p align="center"><img src="docs/mini-window.png" alt="Mio's always-on-top mini window: her face, a caption, hold-to-talk and a chat button" width="326"></p>
+
+*The mini window (Document Picture-in-Picture): her face, captions, hold-to-talk and a typing panel, floating over whatever you are doing.*
 
 ## What it does
 
 - **Share a tab, a window or your whole screen** with the browser's own picker. A three-step guide shows the way, and
-  a live "Mio sees this" preview shows exactly what she gets. Only that is used; nothing is recorded or stored.
+  a live "Mio sees this" preview shows exactly what she gets. Only that is used; screens are never recorded or stored.
 - **She speaks up on her own** when the screen changes to something worth a remark: an opinion, a small catch, a
   cheer or a question in one short sentence, at most every ~12 s. She stays quiet on unchanged, routine or sensitive
   screens, and you can pause her remarks without stopping the share.
@@ -19,6 +28,9 @@ Built in one day for **Build Your Own AI Companion** (AI Tinkerers Tokyo × Perx
   window: her face, captions, hold-to-talk, and a chat panel for typing. It scales with its size.
 - **A face that fits the moment:** her own VRM, her own idle / talking / listening motions, lip sync to her voice,
   eased expressions that follow the mood of each reply, and a glance toward your screen when she looks at it.
+- **She remembers you, on your device only:** a few short notes from past visits (and your settings) are kept in this
+  browser's localStorage. Nothing is saved on a server; the notes are sent with a request only so she can welcome you
+  back. "Forget me" clears the notes.
 - **Settings:** her name, way of talking (cheerful, gentle, cool, polite), language (English / Japanese), and how
   often she speaks up.
 
@@ -32,7 +44,7 @@ Built in one day for **Build Your Own AI Companion** (AI Tinkerers Tokyo × Perx
 | Hosting | Vercel: static page + serverless functions in `api/` |
 
 Secret keys live only in Vercel environment variables, read by the functions in `api/`. The functions require a
-demo passcode and rate-limit each client.
+demo passcode and rate-limit each client. Screen frames are sent to the model for that one reply and are not kept.
 
 ## Run it
 
