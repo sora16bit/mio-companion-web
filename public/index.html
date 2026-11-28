@@ -26,6 +26,12 @@
       <div class="caption" id="caption" aria-live="polite"></div>
       <video id="screen" muted playsinline hidden></video>
       <div class="share-pill" id="share-pill" hidden><i></i><span id="share-label">Sharing</span></div>
+      <section class="recap" id="recap" hidden aria-labelledby="recap-title">
+        <h2 id="recap-title"></h2>
+        <p class="recap-counts" id="recap-counts"></p>
+        <ol class="recap-list" id="recap-list"></ol>
+        <div class="recap-actions"><button type="button" id="recap-copy" class="ghost"></button><button type="button" id="recap-close" class="primary"></button></div>
+      </section>
       <aside class="side" id="side">
         <ol class="guide" id="guide" hidden aria-label="Getting started">
           <li data-step="share"><span id="g-share">Share a screen</span></li>
@@ -41,6 +47,7 @@
             <button type="button" id="share-stop" class="ghost danger"></button>
           </div>
           <p class="sharebox-note" id="share-note"></p>
+          <p class="sharebox-focus" id="share-focus" hidden></p>
           <div class="offer" id="mini-offer" hidden>
             <span id="offer-text"></span>
             <button type="button" id="offer-mini" class="primary"></button>
@@ -83,6 +90,7 @@
         <select name="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
       <label><span data-ja="話しかける頻度">How often she speaks up</span>
         <select name="talk"><option value="often" data-ja="よく">Often</option><option value="sometimes" data-ja="ときどき">Sometimes</option><option value="asked" data-ja="聞かれたときだけ">Only when asked</option></select></label>
+      <label><span data-ja="何に気をつけてほしい？（任意）">What should she watch for? (optional)</span> <input name="focus" maxlength="120" autocomplete="off" placeholder="typos and numbers that don't add up" /></label>
       <p class="memory-note"><span data-ja="会話のメモはこのブラウザの中だけに残ります。画面は保存しません。">She keeps a few notes about your chats in this browser only. Screens are never stored.</span>
         <button type="button" id="forget" class="link" data-ja="忘れてもらう">Forget me</button></p>
       <menu><button value="save" class="primary" data-ja="保存">Save</button></menu>

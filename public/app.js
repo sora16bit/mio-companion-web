@@ -41,13 +41,14 @@ const presenter = $('presenter');
 const stage = $('stage');
 const video = $('screen');
 
-const defaults = { name: 'Mio', tone: 'cheerful', language: 'en', talk: 'often', user: '' };
+const defaults = { name: 'Mio', tone: 'cheerful', language: 'en', talk: 'often', user: '', focus: '' };
 // What she remembers between visits: a few short notes, kept in this browser only (never screens).
 let memory = null;
 try { memory = JSON.parse(localStorage.getItem('mio-memory') || 'null'); } catch { memory = null; }
 const sessionNotes = [];
 let shareStartedAt = 0;
 let sessionRemarks = 0;
+const recapItems = []; // { text, type } for the end-of-session card
 let lastActiveAt = Date.now(); // last time anyone spoke
 let lastCareAt = 0;
 function remember(note) { sessionNotes.push(String(note).slice(0, 160)); if (sessionNotes.length > 6) sessionNotes.shift(); }
@@ -504,7 +505,7 @@ async function toggleShare() {
 
 /** Everything that happens once there is something to look at (a real share or the built-in sample screen). */
 async function beginShare(stream) {
-  shareStartedAt = Date.now(); sessionRemarks = 0; lastCareAt = Date.now();
+  shareStartedAt = Date.now(); sessionRemarks = 0; recapItems.length = 0; $('recap').hidden = true; lastCareAt = Date.now();
   screenStream = stream;
   video.srcObject = stream;
   $('share-preview').srcObject = stream;
@@ -528,6 +529,7 @@ function stopShare(fromBrowser = false, quiet = false) {
     const summary = t(`${minutes} min together · ${sessionRemarks} thing${sessionRemarks === 1 ? '' : 's'} she noticed`, `いっしょに${minutes}分 · 気づいたこと${sessionRemarks}件`);
     setTimeout(() => { status(summary); void say(t(`That was ${minutes} minute${minutes === 1 ? '' : 's'} together${sessionRemarks ? `, and I spotted ${sessionRemarks} thing${sessionRemarks === 1 ? '' : 's'} for you` : ''}. Nice work${settings.user ? `, ${settings.user}` : ''}. I'm here whenever you want company.`, `いっしょに${minutes}分だったね${sessionRemarks ? `。${sessionRemarks}個、気づいたこと伝えられたよ` : ''}。おつかれさま${settings.user ? `、${settings.user}` : ''}。また声かけてね。`), 'joy'); }, 300);
   }
+  if (screenStream && !quiet && seconds > 25) showRecap(Math.max(1, Math.round(seconds / 60)));
   shareStartedAt = 0;
   saveMemory();
   clearInterval(sampleTimer); sampleTimer = 0;
@@ -540,6 +542,38 @@ function stopShare(fromBrowser = false, quiet = false) {
   status(fromBrowser ? t('Sharing stopped from the browser.', 'ブラウザ側で共有が停止されました。') : t('Sharing stopped. Nothing was saved.', '共有を停止しました。何も保存されていません。'));
   renderName();
 }
+
+const recapLabel = { catch: ['Catch', '気づき'], idea: ['Idea', 'アイデア'], cheer: ['Cheer', '応援'], question: ['Question', '質問'] };
+const recapIcon = { catch: '!', idea: '*', cheer: '+', question: '?' };
+function recapText() {
+  const minutes = $('recap').dataset.minutes;
+  return [t(`Today with ${settings.name}: ${minutes} min together`, `${settings.name}と今日: いっしょに${minutes}分`), ...recapItems.map((item, i) => `${i + 1}. [${t(...recapLabel[item.type])}] ${item.text}`)].join('\n');
+}
+function showRecap(minutes) {
+  const box = $('recap');
+  box.dataset.minutes = minutes;
+  $('recap-title').textContent = t(`Today with ${settings.name}`, `${settings.name}と今日`);
+  const counts = Object.keys(recapLabel).map((k) => [k, recapItems.filter((i) => i.type === k).length]).filter(([, n]) => n)
+    .map(([k, n]) => t(`${n} ${recapLabel[k][0].toLowerCase()}${k === 'catch' && n > 1 ? 'es' : n > 1 ? 's' : ''}`, `${recapLabel[k][1]}${n}件`));
+  $('recap-counts').textContent = [t(`${minutes} min together`, `いっしょに${minutes}分`), ...counts].join(' · ');
+  const list = $('recap-list');
+  list.replaceChildren(...recapItems.slice(-6).map((item) => {
+    const li = document.createElement('li');
+    const tag = document.createElement('b'); tag.className = `rt rt-${item.type}`; tag.textContent = t(...recapLabel[item.type]); tag.title = recapIcon[item.type];
+    li.append(tag, document.createTextNode(item.text));
+    return li;
+  }));
+  if (recapItems.length > 6) { const more = document.createElement('li'); more.className = 'recap-more'; more.textContent = t(`+${recapItems.length - 6} more`, `ほか${recapItems.length - 6}件`); list.prepend(more); }
+  if (!recapItems.length) { const none = document.createElement('li'); none.className = 'recap-more'; none.textContent = t('Quiet one: nothing needed a nudge.', '今日は静かな作業時間でした。'); list.append(none); }
+  $('recap-copy').textContent = t('Copy', 'コピー');
+  $('recap-close').textContent = t('Close', '閉じる');
+  box.hidden = false;
+}
+$('recap-close').addEventListener('click', () => { $('recap').hidden = true; });
+$('recap-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(recapText()); $('recap-copy').textContent = t('Copied', 'コピーしました'); }
+  catch { status(t('Could not copy.', 'コピーできませんでした。')); }
+});
 
 /** Everything the sharing UI shows: pill, live preview box, mini-window offer, first-run guide. */
 let guideClosed = false;
@@ -560,6 +594,8 @@ function renderShare() {
     $('share-pause').textContent = sharePaused ? t('Quiet mode is on · turn off', 'おやすみ中 · 解除する') : t('Quiet mode', 'しずかにしてもらう');
     $('share-pause').title = t('She stops speaking up on her own. She still answers when you talk to her.', '自分から話しかけるのをやめます。話しかければ答えます。');
     $('share-stop').textContent = t('Stop sharing', '共有を停止');
+    $('share-focus').hidden = !settings.focus;
+    $('share-focus').textContent = t(`Watching for: ${settings.focus}`, `注目: ${settings.focus}`);
     $('share-note').textContent = t('Live only. Nothing is recorded or stored.', 'ライブのみ。録画も保存もしません。');
     $('share-pause').hidden = settings.talk === 'asked';
     $('mini-offer').hidden = !canMini || Boolean(miniWindow);
@@ -629,12 +665,13 @@ async function glance(force = false) {
   const turnAtStart = userTurns;
   if (avatarReady) lookAt(0.75, 0.25); // she visibly looks over at the screen
   try {
-    const turn = await api('/api/turn', { kind: 'observe', first, user: settings.user, image: frameJpeg(), surface: screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface || '', name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
+    const turn = await api('/api/turn', { kind: 'observe', first, user: settings.user, image: frameJpeg(), surface: screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface || '', focus: settings.focus || '', name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
     if (avatarReady) lookAt(0, 0);
     // the user started talking or typing meanwhile: their turn wins, drop this remark
     if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns && !sharePaused) {
       remarks.push(turn.text);
-      sessionRemarks += 1; remember(`${settings.name} noticed on the user's screen: ${turn.text}`);
+      sessionRemarks += 1; recapItems.push({ text: turn.text, type: ['catch', 'idea', 'cheer', 'question'].includes(turn.type) ? turn.type : 'idea' });
+      remember(`${settings.name} noticed on the user's screen: ${turn.text}`);
       lastRemark = turn.text;
       lastRemarkAt = Date.now();
       busy = false; looking = false; renderShare();
@@ -1020,6 +1057,7 @@ const settingsDialog = $('settings');
 $('settings-button').addEventListener('click', () => {
   const form = settingsDialog.querySelector('form');
   for (const [key, value] of Object.entries(settings)) if (form.elements[key]) form.elements[key].value = value;
+  form.elements.focus.placeholder = t("typos and numbers that don't add up", '誤字や、数字の食い違いなど');
   settingsDialog.returnValue = ''; // otherwise Escape would re-apply the previous 'save'
   settingsDialog.showModal();
   $('settings-button').setAttribute('aria-expanded', 'true');
@@ -1031,6 +1069,7 @@ settingsDialog.addEventListener('close', () => {
   settings = {
     name: form.elements.name.value.trim().slice(0, 24) || defaults.name,
     user: form.elements.user.value.trim().slice(0, 24),
+    focus: form.elements.focus.value.trim().slice(0, 120),
     tone: form.elements.tone.value, language: form.elements.language.value, talk: form.elements.talk.value,
   };
   localStorage.setItem('mio-settings', JSON.stringify(settings));

@@ -119,6 +119,21 @@ dialog::backdrop { background: #04070fcc; }
 
 .memory-note { font-size: 12px !important; line-height: 1.5; }
 
+/* value recap: "Today with Mio" card, the Watch-for focus line, and the settings field */
+.recap { position: absolute; left: 14px; top: 14px; width: min(340px, calc(100% - 28px)); max-height: calc(100% - 28px); overflow: auto; z-index: 4; display: grid; gap: 8px; padding: 14px; border-radius: 16px; background: #121a30f5; border: 1px solid #3d8f7f; box-shadow: 0 10px 30px #0009; font-size: 13.5px; }
+.recap[hidden] { display: none; }
+.recap h2 { margin: 0; font-size: 16px; }
+.recap-counts { margin: 0; color: var(--mint, #6fd6c0); font-size: 12.5px; }
+.recap-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.recap-list li { line-height: 1.4; }
+.recap-more { color: #8793b3; font-size: 12.5px; }
+.rt { display: inline-block; margin-right: 7px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 600; background: #24304f; color: #c9d3ee; }
+.rt-catch { background: #4a2a35; color: #ffb3bf; } .rt-idea { background: #1f3b44; color: #8fe0f0; } .rt-cheer { background: #3b3a1f; color: #f2e08a; } .rt-question { background: #33284f; color: #cdb8ff; }
+.recap-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.recap-actions button { padding: 6px 14px; font-size: 13px; }
+.sharebox-focus { margin: 0; color: var(--mint, #6fd6c0); font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .recap { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 62%; padding: 10px; gap: 6px; font-size: 12.5px; } }
+
 /* always-on-top mini window (Document Picture-in-Picture): every size is in em, and the base font follows the window */
 body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; position: relative; font-size: clamp(9px, 4vmin, 15px); }
 .mini-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; background: #0d1222; }
