@@ -48,24 +48,42 @@ export default async function handler(req, res) {
     }
     if (!content.length) return res.status(400).json({ error: 'empty_turn' });
     const started = Date.now();
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${openaiKey()}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: MODEL,
-        store: false,
-        reasoning: { effort: 'none' },
-        max_output_tokens: 400,
-        instructions: instructions({ name: String(name).slice(0, 24) || 'Mio', tone, language, kind }),
-        input: [{ role: 'user', content }],
-        text: { format: { type: 'json_schema', name: 'companion_turn', strict: true, schema } },
-      }),
-      signal: AbortSignal.timeout(25_000),
+    const body = JSON.stringify({
+      model: MODEL,
+      store: false,
+      reasoning: { effort: 'none' },
+      max_output_tokens: 500,
+      instructions: instructions({ name: String(name).slice(0, 24) || 'Mio', tone, language, kind }),
+      input: [{ role: 'user', content }],
+      text: { format: { type: 'json_schema', name: 'companion_turn', strict: true, schema } },
     });
-    const payload = await response.json();
-    if (!response.ok) return res.status(502).json({ error: `openai_${response.status}` });
-    const output = (payload.output || []).flatMap((item) => item.content || []).find((part) => part.type === 'output_text');
-    const turn = JSON.parse(output?.text || '{}');
+    // The model occasionally returns cut-off JSON; try once more before giving up gracefully.
+    let turn = null;
+    let problem = '';
+    for (let attempt = 0; attempt < 2 && !turn; attempt++) {
+      try {
+        const response = await fetch('https://api.openai.com/v1/responses', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${openaiKey()}`, 'content-type': 'application/json' },
+          body,
+          signal: AbortSignal.timeout(14_000),
+        });
+        const payload = await response.json();
+        if (!response.ok) { problem = `openai_${response.status}`; continue; }
+        const output = (payload.output || []).flatMap((item) => item.content || []).find((part) => part.type === 'output_text');
+        const parsed = JSON.parse(output?.text || '');
+        if (typeof parsed.text === 'string' && (parsed.decision === 'speak' || parsed.decision === 'silent')) turn = parsed;
+        else problem = 'bad_shape';
+      } catch (error) {
+        problem = error?.name === 'TimeoutError' ? 'timeout' : 'bad_json';
+      }
+    }
+    if (!turn) {
+      console.warn('turn failed', kind, problem);
+      turn = kind === 'observe'
+        ? { decision: 'silent', text: '', emotion: 'neutral', changed: false }
+        : { decision: 'speak', text: language === 'ja' ? 'ごめん、ちょっと聞き逃しちゃった。もう一回言ってくれる？' : 'Sorry, I lost my train of thought. Could you say that again?', emotion: 'concerned', changed: false };
+    }
     res.status(200).json({ ...turn, ms: Date.now() - started });
   } catch (error) {
     fail(res, error);
