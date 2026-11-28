@@ -562,7 +562,8 @@ async function finishTalking(blob) {
   recording = null;
   renderName();
   if (Date.now() - startedAt < 450 || blob.size < 1200) return;
-  if (peak < 0.008) { status(t("I couldn't hear anything. Is the mic on?", '何も聞こえませんでした。マイクはオンですか？')); return; }
+  // only trust the meter when it really measured something: a suspended meter reads 0 and must never block speech
+  if (meterContext?.state === 'running' && peak > 0 && peak < 0.003) { status(t("I couldn't hear anything. Is the mic on?", '何も聞こえませんでした。マイクはオンですか？')); return; }
   playFiller();
   busy = true;
   presenter.setThinking?.(true);

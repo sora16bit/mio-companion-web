@@ -3,8 +3,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 // Shared helpers for the serverless functions. Secret keys are read from environment variables only.
 
 const WINDOW_MS = 10 * 60 * 1000;
-const LIMIT_PER_WINDOW = Number(process.env.RATE_LIMIT_PER_10_MIN || 120);
-const MAX_BAD_PER_WINDOW = 20;
+// A venue's Wi-Fi puts everyone behind one address, and one active session alone makes ~200 requests in 10 minutes
+// (screen glances, turns, a voice request per sentence), so these limits are per-venue rather than per-person.
+const LIMIT_PER_WINDOW = Number(process.env.RATE_LIMIT_PER_10_MIN || 2400);
+const MAX_BAD_PER_WINDOW = Number(process.env.MAX_BAD_PASSCODES_PER_10_MIN || 400);
 const hits = new Map(); // best effort, per function instance
 const bad = new Map(); // wrong-passcode attempts per client
 
