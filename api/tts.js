@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   try {
     const text = String(req.body?.text || '').slice(0, 600);
     if (!text.trim()) return res.status(400).json({ error: 'empty_text' });
-    const { audio, voice } = await synthesize(text, req.body?.tone);
+    const { audio, voice } = await synthesize(text, req.body?.tone, req.body?.emotion);
     res.setHeader('content-type', 'audio/mpeg');
     res.setHeader('cache-control', 'no-store');
     res.setHeader('x-voice', voice);

@@ -33,7 +33,7 @@ export default async function handler(req, res) {
     if (turn.text) {
       const part = firstChunk(turn.text);
       try {
-        const { audio, voice } = await synthesize(part, b.tone);
+        const { audio, voice } = await synthesize(part, b.tone, turn.emotion);
         line({ audio: audio.toString('base64'), voice, part });
       } catch (error) {
         console.warn('talk tts failed', error?.message); // the browser falls back to /api/tts and then its own voice
