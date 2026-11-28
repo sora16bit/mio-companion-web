@@ -242,6 +242,10 @@ function frameJpeg() {
 
 async function toggleShare() {
   if (screenStream) return stopShare();
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    status(t('Screen sharing needs a desktop browser (Chrome or Edge). You can still talk to her.', '画面共有はPCのChromeかEdgeで使えます。会話はこのままできます。'));
+    return;
+  }
   try {
     screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false });
   } catch { return; }
