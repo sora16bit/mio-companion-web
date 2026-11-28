@@ -72,7 +72,8 @@
   <dialog id="settings" aria-labelledby="settings-title">
     <form method="dialog" class="settings">
       <h2 id="settings-title" data-ja="設定">Settings</h2>
-      <label><span data-ja="名前">Name</span> <input name="name" maxlength="24" /></label>
+      <label><span data-ja="この子の名前">Her name</span> <input name="name" maxlength="24" /></label>
+      <label><span data-ja="あなたの名前（任意）">Your name (optional)</span> <input name="user" maxlength="24" autocomplete="off" /></label>
       <label><span data-ja="話し方">Way of talking</span>
         <select name="tone">
           <option value="cheerful" data-ja="元気">Cheerful</option><option value="gentle" data-ja="やさしい">Gentle</option>
@@ -82,6 +83,8 @@
         <select name="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
       <label><span data-ja="話しかける頻度">How often she speaks up</span>
         <select name="talk"><option value="often" data-ja="よく">Often</option><option value="sometimes" data-ja="ときどき">Sometimes</option><option value="asked" data-ja="聞かれたときだけ">Only when asked</option></select></label>
+      <p class="memory-note"><span data-ja="会話のメモはこのブラウザの中だけに残ります。画面は保存しません。">She keeps a few notes about your chats in this browser only. Screens are never stored.</span>
+        <button type="button" id="forget" class="link" data-ja="忘れてもらう">Forget me</button></p>
       <menu><button value="save" class="primary" data-ja="保存">Save</button></menu>
     </form>
   </dialog>

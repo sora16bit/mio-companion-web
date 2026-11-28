@@ -41,7 +41,22 @@ const presenter = $('presenter');
 const stage = $('stage');
 const video = $('screen');
 
-const defaults = { name: 'Mio', tone: 'cheerful', language: 'en', talk: 'often' };
+const defaults = { name: 'Mio', tone: 'cheerful', language: 'en', talk: 'often', user: '' };
+// What she remembers between visits: a few short notes, kept in this browser only (never screens).
+let memory = null;
+try { memory = JSON.parse(localStorage.getItem('mio-memory') || 'null'); } catch { memory = null; }
+const sessionNotes = [];
+let shareStartedAt = 0;
+let sessionRemarks = 0;
+let lastActiveAt = Date.now(); // last time anyone spoke
+let lastCareAt = 0;
+function remember(note) { sessionNotes.push(String(note).slice(0, 160)); if (sessionNotes.length > 6) sessionNotes.shift(); }
+function saveMemory() {
+  if (!sessionNotes.length) return;
+  memory = { sessions: (memory?.sessions || 0) + (memory?.savedThisVisit ? 0 : 1), lastSeen: Date.now(), notes: sessionNotes.slice(-5), savedThisVisit: true };
+  try { localStorage.setItem('mio-memory', JSON.stringify({ sessions: memory.sessions, lastSeen: memory.lastSeen, notes: memory.notes })); } catch { /* storage blocked: she just will not remember */ }
+}
+window.addEventListener('pagehide', saveMemory);
 let settings = { ...defaults, ...JSON.parse(localStorage.getItem('mio-settings') || '{}') };
 let passcode = localStorage.getItem('mio-passcode') || '';
 let ttsReady = false;
@@ -100,8 +115,8 @@ let voiceKind = '';
 function renderFooter() {
   const voice = voiceKind === 'elevenlabs' ? 'ElevenLabs' : voiceKind ? 'OpenAI' : '';
   $('foot').textContent = settings.language === 'ja'
-    ? `Perxona Connect Kit（Directモード、独自VRM+モーション）で構築${voice ? ` · 音声: ${voice}` : ''} · 画面の理解: OpenAI。選んだ画面だけを使用し、何も保存しません。`
-    : `Built with Perxona Connect Kit (Direct mode, own VRM + motions)${voice ? ` · voice by ${voice}` : ''} · screen understanding by OpenAI. Only the screen you choose is used; nothing is stored.`;
+    ? `Perxona Connect Kit（Directモード、独自VRM+モーション）で構築${voice ? ` · 音声: ${voice}` : ''} · 画面の理解: OpenAI。選んだ画面だけを使用し、画面は保存しません。`
+    : `Built with Perxona Connect Kit (Direct mode, own VRM + motions)${voice ? ` · voice by ${voice}` : ''} · screen understanding by OpenAI. Only the screen you choose is used, and screens are never stored.`;
 }
 
 function log(role, text) {
@@ -442,7 +457,7 @@ function drawSample(g, index, tick) {
 
 /** A built-in screen for people who would rather not share their own: four scenes she can react to. */
 async function startSample() {
-  if (screenStream) stopShare();
+  if (screenStream) stopShare(false, true);
   const canvas = document.createElement('canvas');
   canvas.width = 1280; canvas.height = 720;
   const g = canvas.getContext('2d');
@@ -489,6 +504,7 @@ async function toggleShare() {
 
 /** Everything that happens once there is something to look at (a real share or the built-in sample screen). */
 async function beginShare(stream) {
+  shareStartedAt = Date.now(); sessionRemarks = 0; lastCareAt = Date.now();
   screenStream = stream;
   video.srcObject = stream;
   $('share-preview').srcObject = stream;
@@ -504,7 +520,16 @@ async function beginShare(stream) {
   await video.play().catch(() => {});
 }
 
-function stopShare(fromBrowser = false) {
+function stopShare(fromBrowser = false, quiet = false) {
+  // what the time together added up to, said out loud: the measurable part of having her around
+  const seconds = shareStartedAt ? (Date.now() - shareStartedAt) / 1000 : 0;
+  if (screenStream && !quiet && seconds > 25) {
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    const summary = t(`${minutes} min together · ${sessionRemarks} thing${sessionRemarks === 1 ? '' : 's'} she noticed`, `いっしょに${minutes}分 · 気づいたこと${sessionRemarks}件`);
+    setTimeout(() => { status(summary); void say(t(`That was ${minutes} minute${minutes === 1 ? '' : 's'} together${sessionRemarks ? `, and I spotted ${sessionRemarks} thing${sessionRemarks === 1 ? '' : 's'} for you` : ''}. Nice work${settings.user ? `, ${settings.user}` : ''}. I'm here whenever you want company.`, `いっしょに${minutes}分だったね${sessionRemarks ? `。${sessionRemarks}個、気づいたこと伝えられたよ` : ''}。おつかれさま${settings.user ? `、${settings.user}` : ''}。また声かけてね。`), 'joy'); }, 300);
+  }
+  shareStartedAt = 0;
+  saveMemory();
   clearInterval(sampleTimer); sampleTimer = 0;
   screenStream?.getTracks().forEach((track) => track.stop());
   screenStream = null;
@@ -604,11 +629,12 @@ async function glance(force = false) {
   const turnAtStart = userTurns;
   if (avatarReady) lookAt(0.75, 0.25); // she visibly looks over at the screen
   try {
-    const turn = await api('/api/turn', { kind: 'observe', first, image: frameJpeg(), surface: screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface || '', name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
+    const turn = await api('/api/turn', { kind: 'observe', first, user: settings.user, image: frameJpeg(), surface: screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface || '', name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
     if (avatarReady) lookAt(0, 0);
     // the user started talking or typing meanwhile: their turn wins, drop this remark
     if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns && !sharePaused) {
       remarks.push(turn.text);
+      sessionRemarks += 1; remember(`${settings.name} noticed on the user's screen: ${turn.text}`);
       lastRemark = turn.text;
       lastRemarkAt = Date.now();
       busy = false; looking = false; renderShare();
@@ -623,12 +649,35 @@ async function glance(force = false) {
     busy = false; looking = false; renderShare();
   }
 }
+/** When it has been quiet for a while she checks in on the user, not on the screen: the part that makes her company. */
+async function care() {
+  if (!screenStream || busy || speaking || recording || !passcode || sharePaused || settings.talk === 'asked') return;
+  const gap = settings.talk === 'often' ? 40_000 : 150_000;
+  const now = Date.now();
+  if (now - lastActiveAt < gap || now - lastCareAt < gap) return;
+  lastCareAt = now;
+  busy = true;
+  const turnAtStart = userTurns;
+  try {
+    const turn = await api('/api/turn', { kind: 'care', minutes: Math.round((now - shareStartedAt) / 60000), image: frameJpeg(), user: settings.user, name: settings.name, tone: settings.tone, language: settings.language, remarks: remarks.slice(-4) });
+    if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns && !sharePaused) {
+      remarks.push(turn.text);
+      busy = false;
+      await say(turn.text, turn.emotion || 'joy');
+    }
+  } catch (error) {
+    console.warn('care failed', error);
+  } finally {
+    busy = false;
+  }
+}
+
 // A worker's timer keeps ticking at full rate when this tab is in the background (page timers are throttled there).
 try {
   const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1500)'], { type: 'text/javascript' })));
-  ticker.onmessage = () => void glance();
+  ticker.onmessage = () => { void glance(); void care(); };
 } catch {
-  setInterval(() => void glance(), 1500);
+  setInterval(() => { void glance(); void care(); }, 1500);
 }
 
 // ---------------------------------------------------------------- talking
@@ -729,7 +778,7 @@ async function talkRequest(audio, mime) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-demo-passcode': passcode },
     body: JSON.stringify({
-      audio, mime, language: settings.language, name: settings.name, tone: settings.tone, last: lastRemark,
+      audio, mime, language: settings.language, name: settings.name, user: settings.user, tone: settings.tone, last: lastRemark,
       history: history.slice(-8), image: screenStream ? chatFrame() : '',
     }),
     signal: AbortSignal.timeout(32_000),
@@ -749,6 +798,7 @@ async function talkRequest(audio, mime) {
     if (message.error) throw Object.assign(new Error(message.error), { talkStarted: true });
     if ('user' in message) {
       started = true;
+      if (message.user) remember(`The user said: ${message.user}`);
       if (!message.user) { status(t("Didn't catch that", '聞き取れませんでした')); return; }
       userTurns += 1;
       log('user', message.user);
@@ -795,6 +845,7 @@ function chatFrame() {
 
 async function chat(message) {
   userTurns += 1;
+  remember(`The user said: ${message}`);
   log('user', message);
   busy = true;
   presenter.setThinking?.(true);
@@ -802,7 +853,7 @@ async function chat(message) {
   try {
     const turn = await api('/api/turn', {
       kind: 'chat', message, image: screenStream ? chatFrame() : '', history: history.slice(-9, -1),
-      name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark,
+      name: settings.name, user: settings.user, tone: settings.tone, language: settings.language, last: lastRemark,
     });
     presenter.setThinking?.(false);
     busy = false;
@@ -947,6 +998,7 @@ $('mini-button').addEventListener('click', () => void toggleMini());
 
 function renderState() {
   const state = recording ? 'listening' : speaking ? 'speaking' : busy ? 'thinking' : '';
+  if (recording || speaking) lastActiveAt = Date.now();
   if (stage.dataset.state !== state) stage.dataset.state = state;
   const body = miniWindow && !miniWindow.closed ? miniWindow.document.body : null;
   if (body && body.dataset.state !== state) body.dataset.state = state;
@@ -957,6 +1009,12 @@ try {
 } catch {
   setInterval(renderState, 150);
 }
+
+$('forget').addEventListener('click', () => {
+  memory = null; sessionNotes.length = 0;
+  try { localStorage.removeItem('mio-memory'); } catch { /* nothing stored */ }
+  status(t('Done. She has forgotten your past chats.', '忘れました。過去の会話メモを消しました。'));
+});
 
 const settingsDialog = $('settings');
 $('settings-button').addEventListener('click', () => {
@@ -972,6 +1030,7 @@ settingsDialog.addEventListener('close', () => {
   const form = settingsDialog.querySelector('form');
   settings = {
     name: form.elements.name.value.trim().slice(0, 24) || defaults.name,
+    user: form.elements.user.value.trim().slice(0, 24),
     tone: form.elements.tone.value, language: form.elements.language.value, talk: form.elements.talk.value,
   };
   localStorage.setItem('mio-settings', JSON.stringify(settings));
@@ -1032,7 +1091,19 @@ async function greet() {
   greeted = true;
   for (let i = 0; !avatarSettled && i < 150; i++) await sleep(200); // never wait forever on a stuck SDK download
   status(t('Ready', '準備OK'));
-  await say(t(`Hi, I'm ${settings.name}! Share a screen and I'll keep you company.`, `やっほー、${settings.name}だよ！画面を共有してくれたら、一緒に見てるね。`), 'joy');
+  const hello = settings.user ? t(`Hi ${settings.user}, I'm ${settings.name}!`, `やっほー${settings.user}、${settings.name}だよ！`) : t(`Hi, I'm ${settings.name}!`, `やっほー、${settings.name}だよ！`);
+  let line = `${hello} ${t("Share a screen and I'll keep you company.", '画面を共有してくれたら、一緒に見てるね。')}`;
+  if (memory?.notes?.length) {
+    // she remembers the last visit: a short personal welcome, with the plain greeting as the fallback
+    try {
+      const turn = await Promise.race([
+        api('/api/turn', { kind: 'greet', memory: memory.notes.join('\n'), user: settings.user, name: settings.name, tone: settings.tone, language: settings.language }),
+        sleep(4500).then(() => null),
+      ]);
+      if (turn?.decision === 'speak' && turn.text && !/lost my train|聞き逃し/.test(turn.text)) line = turn.text;
+    } catch { /* keep the plain greeting */ }
+  }
+  await say(line, 'joy');
   void prepareFillers();
 }
 
