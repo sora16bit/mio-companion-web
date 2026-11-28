@@ -50,10 +50,12 @@ let shareStartedAt = 0;
 let sessionRemarks = 0;
 let lastActiveAt = Date.now(); // last time anyone spoke
 let lastCareAt = 0;
+let savedThisVisit = false; // she counts a visit once, however many times it is saved
 function remember(note) { sessionNotes.push(String(note).slice(0, 160)); if (sessionNotes.length > 6) sessionNotes.shift(); }
 function saveMemory() {
   if (!sessionNotes.length) return;
-  memory = { sessions: (memory?.sessions || 0) + (memory?.savedThisVisit ? 0 : 1), lastSeen: Date.now(), notes: sessionNotes.slice(-5), savedThisVisit: true };
+  memory = { sessions: (memory?.sessions || 0) + (savedThisVisit ? 0 : 1), lastSeen: Date.now(), notes: sessionNotes.slice(-5) };
+  savedThisVisit = true;
   try { localStorage.setItem('mio-memory', JSON.stringify({ sessions: memory.sessions, lastSeen: memory.lastSeen, notes: memory.notes })); } catch { /* storage blocked: she just will not remember */ }
 }
 window.addEventListener('pagehide', saveMemory);
@@ -649,7 +651,8 @@ async function glance(force = false) {
     busy = false; looking = false; renderShare();
   }
 }
-/** When it has been quiet for a while she checks in on the user, not on the screen: the part that makes her company. */
+/** When it has been quiet for a while she checks in on the user, not on the screen: the part that makes her company.
+ *  No screenshot is sent: it costs a high-detail image per call and tempts her to describe the screen; her recent remarks give enough context. */
 async function care() {
   if (!screenStream || busy || speaking || recording || !passcode || sharePaused || settings.talk === 'asked') return;
   const gap = settings.talk === 'often' ? 40_000 : 150_000;
@@ -659,11 +662,12 @@ async function care() {
   busy = true;
   const turnAtStart = userTurns;
   try {
-    const turn = await api('/api/turn', { kind: 'care', minutes: Math.round((now - shareStartedAt) / 60000), image: frameJpeg(), user: settings.user, name: settings.name, tone: settings.tone, language: settings.language, remarks: remarks.slice(-4) });
+    const turn = await api('/api/turn', { kind: 'care', minutes: Math.round((now - shareStartedAt) / 60000), user: settings.user, name: settings.name, tone: settings.tone, language: settings.language, remarks: remarks.slice(-4) });
     if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns && !sharePaused) {
       remarks.push(turn.text);
       busy = false;
       await say(turn.text, turn.emotion || 'joy');
+      lastActiveAt = Date.now(); // a check-in counts as company: the next one waits a full gap
     }
   } catch (error) {
     console.warn('care failed', error);
@@ -1011,7 +1015,7 @@ try {
 }
 
 $('forget').addEventListener('click', () => {
-  memory = null; sessionNotes.length = 0;
+  memory = null; sessionNotes.length = 0; savedThisVisit = false;
   try { localStorage.removeItem('mio-memory'); } catch { /* nothing stored */ }
   status(t('Done. She has forgotten your past chats.', '忘れました。過去の会話メモを消しました。'));
 });
