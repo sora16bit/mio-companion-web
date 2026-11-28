@@ -398,7 +398,65 @@ let looking = false;
 let lastGlanceAt = 0; // last request to /api/turn for an observation
 let changeSeenAt = 0; // when the screen first differed from what she last saw
 let miniOpened = false;
+// ---- sample screen: lets someone try her without sharing anything of their own
+let sampleTimer = 0;
+function drawSample(g, index, tick) {
+  const W = 1280, H = 720;
+  const text = (value, x, y, font, color, align = 'left') => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(value, x, y); };
+  const box = (x, y, w, h, color, radius = 18) => { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, radius); g.fill(); };
+  if (index === 0) { // two poster drafts: asks for an opinion
+    g.fillStyle = '#f3f1ec'; g.fillRect(0, 0, W, H);
+    text('Poster draft v3 — which one should I print?', 60, 78, '600 34px Segoe UI, sans-serif', '#222');
+    box(90, 120, 500, 540, '#e8590c'); box(690, 120, 500, 540, '#1c3d7a');
+    for (const [x, ink] of [[340, '#fff7e6'], [940, '#e6f0ff']]) {
+      text('SUMMER', x, 300, '800 76px Segoe UI, sans-serif', ink, 'center'); text('NIGHT MARKET', x, 372, '800 54px Segoe UI, sans-serif', ink, 'center');
+      text('Sat 9 Aug · 7pm · Riverside Park', x, 440, '500 24px Segoe UI, sans-serif', ink, 'center'); text('food · music · crafts', x, 590, '500 26px Segoe UI, sans-serif', ink, 'center');
+    }
+    text('A', 120, 170, '800 40px Segoe UI, sans-serif', '#fff'); text('B', 720, 170, '800 40px Segoe UI, sans-serif', '#fff');
+  } else if (index === 1) { // code with an off-by-one bug and its error
+    g.fillStyle = '#1e1e2e'; g.fillRect(0, 0, W, H); box(0, 0, W, 48, '#181825', 0);
+    text('cart.js — checkout-app', 24, 32, '500 18px Consolas, monospace', '#a6adc8');
+    const lines = ['function cartTotal(items) {', '  let total = 0;', '  for (let i = 0; i <= items.length; i++) {', '    total += items[i].price * items[i].qty;', '  }', '  return total;', '}', '', "console.log(cartTotal([{ price: 4, qty: 2 }]));"];
+    lines.forEach((line, i) => { text(String(i + 1).padStart(2), 30, 110 + i * 40, '22px Consolas, monospace', '#585b70'); text(line, 84, 110 + i * 40, '22px Consolas, monospace', i === 2 ? '#f9e2af' : '#cdd6f4'); });
+    box(40, 510, 1200, 160, '#3b1d26', 12);
+    text("TypeError: Cannot read properties of undefined (reading 'price')", 64, 566, '600 24px Consolas, monospace', '#f38ba8');
+    text('    at cartTotal (cart.js:4:24)', 64, 610, '22px Consolas, monospace', '#eba0ac');
+  } else if (index === 2) { // a retro boss fight going badly
+    g.fillStyle = '#12061f'; g.fillRect(0, 0, W, H);
+    text('LEVEL 3 — DRAGON KEEP', W / 2, 100, '800 44px Consolas, monospace', '#ffd166', 'center');
+    box(240, 180, 800, 44, '#3a2a4f', 8); box(240, 180, 96, 44, '#ef476f', 8); text('HP  12 / 100', W / 2, 212, '700 24px Consolas, monospace', '#fff', 'center');
+    text('🐉', W / 2, 430, '180px Segoe UI Emoji, sans-serif', '#fff', 'center');
+    text('The dragon is charging its fire breath…', W / 2, 540, '600 30px Consolas, monospace', '#f8f8f2', 'center');
+    text('Potions: 0     ▶ Attack    Defend    Run', W / 2, 630, '500 26px Consolas, monospace', '#a6e3a1', 'center');
+  } else { // a weekend plan with a budget problem
+    g.fillStyle = '#fffdf7'; g.fillRect(0, 0, W, H);
+    text('Weekend in Kyoto — plan', 70, 96, '700 42px Segoe UI, sans-serif', '#2d2a26');
+    const rows = [['☑', 'Shinkansen tickets', '¥27,000'], ['☑', 'Ryokan near Gion (1 night)', '¥32,000'], ['☐', 'Fushimi Inari at sunrise', 'free'], ['☐', 'Kaiseki dinner for two', '¥24,000'], ['☐', 'Tea ceremony class', '¥9,000']];
+    rows.forEach(([mark, label, price], i) => { text(mark, 80, 190 + i * 70, '34px Segoe UI Symbol, sans-serif', '#2d2a26'); text(label, 140, 190 + i * 70, '30px Segoe UI, sans-serif', '#2d2a26'); text(price, 1180, 190 + i * 70, '30px Segoe UI, sans-serif', '#2d2a26', 'right'); });
+    box(70, 560, 1140, 90, '#ffe3e3', 14); text('Budget ¥80,000   ·   Planned ¥92,000   ·   Over by ¥12,000', W / 2, 616, '700 30px Segoe UI, sans-serif', '#c92a2a', 'center');
+  }
+  // a small ticking clock keeps frames flowing (a still canvas sends none) without counting as a change
+  g.fillStyle = '#00000055'; g.fillRect(W - 150, H - 40, 150, 40);
+  text(`sample · ${String(tick % 60).padStart(2, '0')}`, W - 14, H - 13, '16px Consolas, monospace', '#ffffffcc', 'right');
+}
+
+/** A built-in screen for people who would rather not share their own: four scenes she can react to. */
+async function startSample() {
+  if (screenStream) stopShare();
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280; canvas.height = 720;
+  const g = canvas.getContext('2d');
+  let tick = 0;
+  const draw = () => { drawSample(g, Math.floor(tick / 28) % 4, tick); tick += 1; }; // a new scene every 14 s
+  draw();
+  const stream = canvas.captureStream(5);
+  await beginShare(stream);
+  sampleTimer = setInterval(draw, 500);
+  status(t('Sample screen: four scenes, a new one every 14 seconds.', 'サンプル画面：4つの場面が14秒ごとに切り替わります。'));
+}
+
 const surfaceName = () => {
+  if (sampleTimer) return t('a sample screen', 'サンプル画面');
   const kind = screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface;
   return { browser: t('a browser tab', 'ブラウザのタブ'), window: t('a window', 'ウィンドウ'), monitor: t('your whole screen', '画面全体') }[kind] || t('your screen', 'あなたの画面');
 };
@@ -426,6 +484,11 @@ async function toggleShare() {
     return;
   }
   pickerOpen = false;
+  await beginShare(stream);
+}
+
+/** Everything that happens once there is something to look at (a real share or the built-in sample screen). */
+async function beginShare(stream) {
   screenStream = stream;
   video.srcObject = stream;
   $('share-preview').srcObject = stream;
@@ -442,6 +505,7 @@ async function toggleShare() {
 }
 
 function stopShare(fromBrowser = false) {
+  clearInterval(sampleTimer); sampleTimer = 0;
   screenStream?.getTracks().forEach((track) => track.stop());
   screenStream = null;
   video.srcObject = null;
@@ -458,7 +522,7 @@ try { guideClosed = localStorage.getItem('mio-guide-done') === '1'; } catch { /*
 const canMini = 'documentPictureInPicture' in window;
 function renderShare() {
   const sharing = Boolean(screenStream);
-  const label = sharePaused ? t('remarks paused', 'コメント停止中') : t(`${settings.name} can see it`, `${settings.name}が見ています`);
+  const label = sharePaused ? t('quiet mode', 'しずかモード') : t(`${settings.name} can see it`, `${settings.name}が見ています`);
   $('share-label').textContent = label;
   if (mini) mini.pill.querySelector('span').textContent = label;
   $('sharebox').hidden = !sharing;
@@ -468,7 +532,8 @@ function renderShare() {
     $('share-kind').textContent = t(`${settings.name} sees this · ${surfaceName()}`, `${settings.name}にはこう見えています · ${surfaceName()}`);
     $('share-state').textContent = looking ? t('Looking…', '見ています…') : sharePaused ? t('Remarks paused. She still answers you.', 'コメントは停止中。話しかければ答えます。')
       : settings.talk === 'asked' ? t('She only speaks when you ask.', '話しかけたときだけ答えます。') : t('Watching quietly', '静かに見ています');
-    $('share-pause').textContent = sharePaused ? t('Resume remarks', 'コメント再開') : t('Pause remarks', 'コメント停止');
+    $('share-pause').textContent = sharePaused ? t('Quiet mode is on · turn off', 'おやすみ中 · 解除する') : t('Quiet mode', 'しずかにしてもらう');
+    $('share-pause').title = t('She stops speaking up on her own. She still answers when you talk to her.', '自分から話しかけるのをやめます。話しかければ答えます。');
     $('share-stop').textContent = t('Stop sharing', '共有を停止');
     $('share-note').textContent = t('Live only. Nothing is recorded or stored.', 'ライブのみ。録画も保存もしません。');
     $('share-pause').hidden = settings.talk === 'asked';
@@ -754,6 +819,7 @@ async function chat(message) {
 
 // ---------------------------------------------------------------- wiring
 $('share').addEventListener('click', () => void toggleShare());
+$('sample').addEventListener('click', () => void startSample());
 const talk = $('talk');
 talk.addEventListener('pointerdown', (event) => { event.preventDefault(); talk.setPointerCapture(event.pointerId); void startTalking(); });
 talk.addEventListener('pointerup', stopTalking);
@@ -961,17 +1027,27 @@ async function start() {
   const avatar = loadAvatar()
     .catch((error) => { console.warn('avatar failed', error); status(t('Her 3D view did not load. She can still talk; reload to retry.', '3D表示を読み込めませんでした。会話はできます。再読み込みで再試行。')); stage.dataset.booting = 'false'; })
     .finally(() => { avatarSettled = true; });
+  // a link may carry the passcode (?code=…) so a visitor only has to click once; keep it out of the address bar
+  const linked = new URLSearchParams(location.search).get('code');
+  if (linked) {
+    passcode = linked.trim().slice(0, 64);
+    try { window.history.replaceState(null, '', location.pathname); } catch { /* cosmetic only */ } // (`history` here is the chat log)
+  }
   let known = {};
   if (passcode) try { known = await checkPasscode(passcode); } catch { /* offline: ask again below */ }
+  if (linked && known.passcodeOk) { try { localStorage.setItem('mio-passcode', passcode); } catch { /* storage blocked */ } }
   if (passcode && known.passcodeOk === false) localStorage.removeItem('mio-passcode'); // the server no longer accepts it
   if (known.passcodeOk) {
     ttsReady = known.tts;
     voiceKind = known.voice || voiceKind; renderFooter();
     // audio needs one gesture: the first click or key press anywhere unlocks it and she greets
     status(t('Click anywhere to say hi', 'どこかをクリックすると挨拶します'));
-    const wake = () => { document.removeEventListener('pointerdown', wake); document.removeEventListener('keydown', wake); void unlockAudio(); void greet(); };
+    $('wake').textContent = t(`▶  Say hi to ${settings.name}`, `▶  ${settings.name}に挨拶する`);
+    $('wake').hidden = false;
+    const wake = () => { $('wake').hidden = true; document.removeEventListener('pointerdown', wake); document.removeEventListener('keydown', wake); void unlockAudio(); void greet(); };
     document.addEventListener('pointerdown', wake);
     document.addEventListener('keydown', wake);
+    $('wake').addEventListener('click', wake);
   } else {
     passcode = '';
     gate.showModal();
