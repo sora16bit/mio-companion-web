@@ -58,6 +58,41 @@ dialog::backdrop { background: #04070fcc; }
 .error { color: #ff9aa8 !important; }
 @media (max-width: 640px) { .controls { grid-template-columns: 1fr 1fr; } .chat { grid-column: 1 / -1; } .brand .tag { display: none; } }
 
+/* ---- screen sharing: guide, live preview, mini-window offer (main window only) ---- */
+.side { position: absolute; top: 12px; right: 12px; width: 232px; display: grid; gap: 10px; pointer-events: none; z-index: 2; }
+.side > * { pointer-events: auto; }
+.guide { list-style: none; margin: 0; padding: 10px 30px 10px 12px; display: grid; gap: 6px; counter-reset: step; position: relative; font-size: 13.5px;
+  background: #121a30ee; border: 1px solid #3a4670; border-radius: 14px; transition: opacity .6s; }
+.guide.done { opacity: 0; }
+.guide li { display: flex; align-items: center; gap: 9px; color: var(--muted); counter-increment: step; }
+.guide li::before { content: counter(step); flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1px solid #4b5a8a; }
+.guide li.current { color: var(--text); font-weight: 600; }
+.guide li.current::before { background: var(--accent); color: #141a33; border-color: var(--accent); }
+.guide li.done { color: #6f7a99; text-decoration: line-through; }
+.guide li.done::before { content: "\2713"; background: #1d4a43; color: var(--mint); border-color: #3d8f7f; }
+.guide li[hidden] { display: none; }
+.guide-x { position: absolute; top: 4px; right: 6px; background: transparent; border: 0; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 5px; }
+.nudge { animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 #c4ccff00; } 50% { box-shadow: 0 0 0 6px #c4ccff55; } }
+.sharebox { padding: 10px; display: grid; gap: 8px; background: #121a30ee; border: 1px solid #3d8f7f; border-radius: 14px; font-size: 13px; }
+.sharebox video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #05070e; border-radius: 8px; border: 1px solid #2c3654; }
+.sharebox-meta { display: grid; gap: 1px; }
+.sharebox-meta span { color: var(--muted); font-size: 12.5px; }
+.sharebox[data-looking=true] .sharebox-meta span { color: var(--mint); }
+.sharebox-actions { display: flex; gap: 8px; }
+.sharebox-actions .ghost { flex: 1; padding: 6px 8px; font-size: 13px; }
+.sharebox-actions .danger { border-color: #7a3a48; color: #ffb3bf; }
+.sharebox-note { margin: 0; color: #8793b3; font-size: 12px; }
+.offer { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid #2c3654; color: var(--text); }
+.offer .primary { padding: 7px 10px; font-size: 13px; }
+@media (max-width: 760px) {
+  .side { width: 168px; top: 8px; right: 8px; gap: 6px; }
+  .guide { font-size: 12.5px; padding: 8px 26px 8px 9px; }
+  .sharebox { padding: 7px; gap: 5px; font-size: 12px; }
+  .sharebox-note { display: none; }
+  .sharebox-actions .ghost { padding: 4px 6px; font-size: 12px; }
+}
+
 /* always-on-top mini window (Document Picture-in-Picture): every size is in em, and the base font follows the window */
 body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; position: relative; font-size: clamp(9px, 4vmin, 15px); }
 .mini-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; background: #0d1222; }
