@@ -137,7 +137,6 @@ function log(role, text) {
   while (feed.children.length > 60) feed.firstElementChild.remove();
   feed.scrollTop = feed.scrollHeight;
   setTimeout(() => line.classList.add('old'), 16_000);
-  if (typeof feedHidden !== 'undefined' && feedHidden) { feedUnread = true; renderFeedToggle(); }
   if (mini?.feed) {
     const small = mini.feed.ownerDocument.importNode(item, true);
     mini.feed.append(small);
@@ -1111,7 +1110,6 @@ function renderFeedToggle() {
     button.setAttribute('aria-label', title);
     button.setAttribute('aria-pressed', String(!feedHidden));
     button.classList.toggle('off', feedHidden);
-    button.classList.toggle('unread', feedHidden && feedUnread);
   }
   if (mini?.feed) mini.feed.hidden = feedHidden;
 }
