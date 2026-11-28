@@ -44,11 +44,16 @@ export default async function handler(req, res) {
   try {
     const text = String(req.body?.text || '').slice(0, 600);
     if (!text.trim()) return res.status(400).json({ error: 'empty_text' });
-    const useEleven = Boolean(process.env.ELEVENLABS_API_KEY);
-    const audio = useEleven ? await elevenlabs(text) : await openai(text, req.body?.tone);
+    let voice = process.env.ELEVENLABS_API_KEY ? 'elevenlabs' : 'openai';
+    let audio;
+    if (voice === 'elevenlabs') {
+      // if ElevenLabs refuses (bad key, quota), keep her talking with the OpenAI voice
+      audio = await elevenlabs(text).catch((error) => { console.warn('elevenlabs failed', error.message); voice = 'openai'; return null; });
+    }
+    audio ??= await openai(text, req.body?.tone);
     res.setHeader('content-type', 'audio/mpeg');
     res.setHeader('cache-control', 'no-store');
-    res.setHeader('x-voice', useEleven ? 'elevenlabs' : 'openai');
+    res.setHeader('x-voice', voice);
     res.status(200).send(audio);
   } catch (error) {
     fail(res, error);
