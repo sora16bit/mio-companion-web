@@ -1,4 +1,5 @@
 :root { color-scheme: dark; --bg: #0b1020; --panel: #141b2e; --line: #2c3654; --text: #e8edf9; --muted: #9aa6c4; --accent: #c4ccff; --mint: #8ee6d2; }
+[hidden] { display: none !important; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: radial-gradient(ellipse at top, #18203a, var(--bg) 60%); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; min-height: 100%; }
 button, input, select { font: inherit; color: inherit; }
