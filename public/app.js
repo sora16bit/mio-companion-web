@@ -350,7 +350,9 @@ function lookAt(x, y) {
 let expressionTimer = 0;
 function expression(emotion) {
   const target = { joy: 'happy', concerned: 'sad', surprised: 'surprised' }[emotion] || 'relaxed';
-  for (const name of ['happy', 'sad', 'surprised', 'relaxed']) fade(name, name === target ? (target === 'relaxed' ? 0.25 : 0.45) : 0, 240);
+  // on this model `happy` squints the eyes shut, so joy is mostly the open-eyed `relaxed` smile with a touch of `happy`
+  const weights = { happy: { happy: 0.16, relaxed: 0.4 }, sad: { sad: 0.35 }, surprised: { surprised: 0.4 }, relaxed: { relaxed: 0.25 } }[target];
+  for (const name of ['happy', 'sad', 'surprised', 'relaxed']) fade(name, weights[name] ?? 0, 240);
   clearTimeout(expressionTimer); // a late reset from an earlier reply must never override this one
   expressionTimer = setTimeout(() => {
     for (const name of ['happy', 'sad', 'surprised']) fade(name, 0, 400);
@@ -364,7 +366,7 @@ function expression(emotion) {
 // Every temporary weight is restored by a timer that is always scheduled together with the change itself.
 const REST_RELAXED = 0.2;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const faceLive = () => avatarReady && !document.hidden;
+const faceLive = () => avatarReady && (!document.hidden || Boolean(miniWindow && !miniWindow.closed)); // keep blinking in the mini window while the tab is in the background
 const rand = (a, b) => a + Math.random() * (b - a);
 let faceState = '';
 let quietSince = performance.now(); // last time she was listening, speaking or thinking
@@ -1096,6 +1098,17 @@ async function chat(message) {
 
 // ---------------------------------------------------------------- wiring
 $('share').addEventListener('click', () => void toggleShare());
+function renderFeedToggle() {
+  const hidden = localStorage.getItem('mio-feed-hidden') === '1';
+  $('feed').hidden = hidden;
+  $('feed-toggle').textContent = hidden ? t('💬 Show chat', '💬 コメントを表示') : t('Hide chat', 'コメントを隠す');
+  $('feed-toggle').setAttribute('aria-pressed', String(!hidden));
+}
+$('feed-toggle').addEventListener('click', () => {
+  try { localStorage.setItem('mio-feed-hidden', localStorage.getItem('mio-feed-hidden') === '1' ? '0' : '1'); } catch { /* storage blocked */ }
+  renderFeedToggle();
+});
+renderFeedToggle();
 $('sample').addEventListener('click', () => void startSample());
 const talk = $('talk');
 talk.addEventListener('pointerdown', (event) => { event.preventDefault(); talk.setPointerCapture(event.pointerId); void startTalking(); });
