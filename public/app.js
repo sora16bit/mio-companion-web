@@ -92,7 +92,7 @@ function renderName() {
   renderShare();
   $('mini-button').textContent = miniWindow ? t('Close mini window', '小窓を閉じる') : t('Mini window ↗', '小窓で表示 ↗');
   if (mini) {
-    mini.talkLabel.textContent = $('talk-label').textContent;
+    mini.talkLabel.textContent = recording ? t('Listening…', '聞いてるよ…') : t('Hold to talk', '長押しで話す');
     mini.share.textContent = $('share').textContent;
     mini.pill.hidden = !screenStream;
     mini.talk.classList.toggle('on', Boolean(recording));
@@ -351,7 +351,7 @@ let expressionTimer = 0;
 function expression(emotion) {
   const target = { joy: 'happy', concerned: 'sad', surprised: 'surprised' }[emotion] || 'relaxed';
   // on this model `happy` squints the eyes shut, so joy is mostly the open-eyed `relaxed` smile with a touch of `happy`
-  const weights = { happy: { happy: 0.16, relaxed: 0.4 }, sad: { sad: 0.35 }, surprised: { surprised: 0.4 }, relaxed: { relaxed: 0.25 } }[target];
+  const weights = { happy: { happy: 0.1, relaxed: 0.22 }, sad: { sad: 0.3 }, surprised: { surprised: 0.35 }, relaxed: { relaxed: 0.2 } }[target];
   for (const name of ['happy', 'sad', 'surprised', 'relaxed']) fade(name, weights[name] ?? 0, 240);
   clearTimeout(expressionTimer); // a late reset from an earlier reply must never override this one
   expressionTimer = setTimeout(() => {
@@ -366,7 +366,9 @@ function expression(emotion) {
 // Every temporary weight is restored by a timer that is always scheduled together with the change itself.
 const REST_RELAXED = 0.2;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const faceLive = () => avatarReady && (!document.hidden || Boolean(miniWindow && !miniWindow.closed)); // keep blinking in the mini window while the tab is in the background
+// DISABLED 2026-11-28: on a real GPU her eyes stayed shut and sometimes vanished (blink stacking on the smile shapes).
+// Kept in the code for a proper fix after the event; nothing in this block runs while this returns false.
+const faceLive = () => false;
 const rand = (a, b) => a + Math.random() * (b - a);
 let faceState = '';
 let quietSince = performance.now(); // last time she was listening, speaking or thinking
@@ -1131,7 +1133,13 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   void startTalking();
 });
-document.addEventListener('keyup', (event) => { if (event.code === 'Space') stopTalking(); });
+document.addEventListener('keyup', (event) => {
+  if (event.code !== 'Space') return;
+  // Space is the talk key: never let it also click whichever button has focus (it was toggling the comments switch)
+  if (!(event.target instanceof HTMLInputElement) && !document.querySelector('dialog[open]')) event.preventDefault();
+  stopTalking();
+});
+document.addEventListener('click', (event) => { const b = event.target.closest?.('button'); if (b && !b.closest('dialog')) b.blur(); });
 window.addEventListener('blur', stopTalking);
 $('chat').addEventListener('submit', (event) => {
   event.preventDefault();
