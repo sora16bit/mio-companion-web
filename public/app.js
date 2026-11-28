@@ -214,7 +214,9 @@ async function backdrop() {
   const g = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
   const q = new URLSearchParams(location.search).get('hour');
-  const hour = q !== null && q !== '' && Number.isFinite(Number(q)) ? Number(q) : new Date().getHours();
+  // Night is her hour (she is a night owl) and the only palette checked on screen so far; the others stay
+  // reachable with ?hour=N until they have been reviewed.
+  const hour = q !== null && q !== '' && Number.isFinite(Number(q)) ? Number(q) : 22;
   const P = hour >= 5 && hour < 8 ? { // dawn
     wallTop: '#575071', wallBot: '#7a6468', skyTop: '#7a82b4', skyBot: '#f2bb9c', lamp: '#ffc98a', lampA: 0.3, sun: '#ffe2b8', dim: 0.5, night: false }
     : hour >= 8 && hour < 16 ? { // day
