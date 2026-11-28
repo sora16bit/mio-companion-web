@@ -62,6 +62,7 @@ function renderName() {
   $('message').placeholder = t(`Or type to ${settings.name}…`, `${settings.name}に文字で話しかける…`);
   $('talk-label').textContent = recording ? t('Listening… release to send', '聞いてるよ…離すと送信') : t('Hold to talk', '長押しで話す');
   $('share').textContent = screenStream ? t('Stop sharing', '共有を停止') : t('Share a screen', '画面を共有');
+  renderShare();
   $('mini-button').textContent = miniWindow ? t('Close mini window', '小窓を閉じる') : t('Mini window ↗', '小窓で表示 ↗');
   if (mini) {
     mini.talkLabel.textContent = $('talk-label').textContent;
@@ -292,66 +293,169 @@ function frameJpeg() {
   return canvas ? canvas.toDataURL('image/jpeg', 0.78) : '';
 }
 
+let pickerOpen = false;
+let sharePaused = false; // her unprompted remarks are paused; the share and chat keep working
+let looking = false;
+let lastGlanceAt = 0; // last request to /api/turn for an observation
+let changeSeenAt = 0; // when the screen first differed from what she last saw
+let miniOpened = false;
+const surfaceName = () => {
+  const kind = screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface;
+  return { browser: t('a browser tab', 'ブラウザのタブ'), window: t('a window', 'ウィンドウ'), monitor: t('your whole screen', '画面全体') }[kind] || t('your screen', 'あなたの画面');
+};
+
 async function toggleShare() {
   if (screenStream) return stopShare();
+  if (pickerOpen) return;
   if (!navigator.mediaDevices?.getDisplayMedia) {
     status(t('Screen sharing needs a desktop browser (Chrome or Edge). You can still talk to her.', '画面共有はPCのChromeかEdgeで使えます。会話はこのままできます。'));
     return;
   }
+  pickerOpen = true;
+  let stream;
   try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false });
-  } catch { return; }
-  video.srcObject = screenStream;
-  await video.play().catch(() => {});
-  screenStream.getVideoTracks()[0].addEventListener('ended', stopShare);
+    // Friendlier picker: skip Mio's own tab (pointless), allow switching, no audio, modest size and rate
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 5, max: 10 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false,
+      selfBrowserSurface: 'exclude', surfaceSwitching: 'include', systemAudio: 'exclude', monitorTypeSurfaces: 'include',
+    });
+  } catch (error) {
+    pickerOpen = false;
+    // closing the picker is a normal choice, not an error
+    if (!['NotAllowedError', 'AbortError'].includes(error?.name)) status(t(`Could not start sharing (${error?.name || 'error'})`, `共有を開始できませんでした (${error?.name || 'error'})`));
+    else status(t('No screen shared. Click "Share a screen" whenever you are ready.', '共有はキャンセルされました。準備ができたらもう一度どうぞ。'));
+    return;
+  }
+  pickerOpen = false;
+  screenStream = stream;
+  video.srcObject = stream;
+  $('share-preview').srcObject = stream;
+  stream.getVideoTracks()[0].addEventListener('ended', () => { if (screenStream === stream) stopShare(true); }); // browser's own "Stop sharing" bar
   $('share-pill').hidden = false;
-  $('share-label').textContent = t(`${settings.name} can see it`, `${settings.name}が見ています`);
-  lastSentSignature = null; previousSignature = null;
-  lastRemarkAt = 0;
+  lastSentSignature = null; previousSignature = null; changeSeenAt = 0;
+  lastRemarkAt = 0; lastGlanceAt = 0;
+  sharePaused = false;
+  looking = settings.talk !== 'asked';
+  firstGlance = settings.talk !== 'asked'; // she comments on the newly shared screen as soon as she is free
+  status(t('Sharing started', '共有を開始しました'));
   renderName();
-  firstGlance = true; // she comments on the newly shared screen as soon as she is free
-  if (!miniWindow && 'documentPictureInPicture' in window) status(t('Tip: open the mini window to keep her on top while you work.', 'ヒント：小窓で表示すると、作業中も最前面にいます。'));
+  await video.play().catch(() => {});
 }
 
-function stopShare() {
+function stopShare(fromBrowser = false) {
   screenStream?.getTracks().forEach((track) => track.stop());
   screenStream = null;
   video.srcObject = null;
+  $('share-preview').srcObject = null;
   $('share-pill').hidden = true;
+  looking = false; firstGlance = false;
+  status(fromBrowser ? t('Sharing stopped from the browser.', 'ブラウザ側で共有が停止されました。') : t('Sharing stopped. Nothing was saved.', '共有を停止しました。何も保存されていません。'));
   renderName();
 }
+
+/** Everything the sharing UI shows: pill, live preview box, mini-window offer, first-run guide. */
+let guideClosed = false;
+try { guideClosed = localStorage.getItem('mio-guide-done') === '1'; } catch { /* storage blocked: guide just shows each time */ }
+const canMini = 'documentPictureInPicture' in window;
+function renderShare() {
+  const sharing = Boolean(screenStream);
+  const label = sharePaused ? t('remarks paused', 'コメント停止中') : t(`${settings.name} can see it`, `${settings.name}が見ています`);
+  $('share-label').textContent = label;
+  if (mini) mini.pill.querySelector('span').textContent = label;
+  $('sharebox').hidden = !sharing;
+  const box = $('sharebox');
+  box.dataset.looking = String(looking);
+  if (sharing) {
+    $('share-kind').textContent = t(`${settings.name} sees this · ${surfaceName()}`, `${settings.name}にはこう見えています · ${surfaceName()}`);
+    $('share-state').textContent = looking ? t('Looking…', '見ています…') : sharePaused ? t('Remarks paused. She still answers you.', 'コメントは停止中。話しかければ答えます。')
+      : settings.talk === 'asked' ? t('She only speaks when you ask.', '話しかけたときだけ答えます。') : t('Watching quietly', '静かに見ています');
+    $('share-pause').textContent = sharePaused ? t('Resume remarks', 'コメント再開') : t('Pause remarks', 'コメント停止');
+    $('share-stop').textContent = t('Stop sharing', '共有を停止');
+    $('share-note').textContent = t('Live only. Nothing is recorded or stored.', 'ライブのみ。録画も保存もしません。');
+    $('share-pause').hidden = settings.talk === 'asked';
+    $('mini-offer').hidden = !canMini || Boolean(miniWindow);
+    $('offer-text').textContent = t('She stays on top while you work.', '作業中も最前面にいてくれます。');
+    $('offer-mini').textContent = t('Open mini window', '小窓を開く');
+  }
+  // first-run guide
+  if (miniWindow) miniOpened = true;
+  const done = { share: sharing || sharedBefore, mini: miniOpened, talk: userTurns > 0 };
+  if (sharing) sharedBefore = true;
+  const steps = [...$('guide').querySelectorAll('li')];
+  $('g-share').textContent = t('Share a screen', '画面を共有する');
+  $('g-mini').textContent = t('Open the mini window', '小窓を開く');
+  $('g-talk').innerHTML = t('Hold <kbd>Space</kbd> and talk', '<kbd>Space</kbd>を押しながら話す');
+  let current = null;
+  for (const li of steps) {
+    const key = li.dataset.step;
+    li.hidden = key === 'mini' && !canMini;
+    li.classList.toggle('done', done[key]);
+    if (!li.hidden && !done[key] && !current) current = li;
+    li.classList.remove('current');
+  }
+  current?.classList.add('current');
+  $('share').classList.toggle('nudge', current?.dataset.step === 'share' && !$('guide').hidden);
+  $('talk').classList.toggle('nudge', current?.dataset.step === 'talk' && !$('guide').hidden);
+  const finished = !current;
+  $('guide').hidden = guideClosed || !passcode;
+  $('guide').classList.toggle('done', finished);
+  if (finished && !guideClosed) setTimeout(() => closeGuide(), 2600);
+}
+let sharedBefore = false;
+function closeGuide() {
+  guideClosed = true;
+  try { localStorage.setItem('mio-guide-done', '1'); } catch { /* ignore */ }
+  renderShare();
+}
+$('guide-x').addEventListener('click', closeGuide);
+$('share-stop').addEventListener('click', () => stopShare());
+$('share-pause').addEventListener('click', () => { sharePaused = !sharePaused; renderShare(); });
+$('offer-mini').addEventListener('click', () => void toggleMini().then(renderShare, () => status(t('Could not open the mini window.', '小窓を開けませんでした。'))));
+setInterval(renderShare, 1000); // picks up passcode, first talk and a changed surface (tab/window switching)
 
 const cooldown = () => ({ often: 12_000, sometimes: 35_000 })[settings.talk] ?? Infinity;
 
 /** A passive look at the shared screen: she speaks only if something new and interesting appeared. */
 async function glance(force = false) {
-  if (!screenStream || busy || speaking || recording || !passcode) return;
-  if (firstGlance) { firstGlance = false; force = true; }
+  if (!screenStream || busy || speaking || recording || !passcode || sharePaused) return;
   const current = signature();
-  if (!current) return;
-  const steady = changedTiles(current, previousSignature) < 12;
+  if (!current) return; // first frame not decoded yet: try again on the next tick
+  if (firstGlance) { firstGlance = false; force = true; }
+  const now = Date.now();
+  const moving = changedTiles(current, previousSignature) >= 12;
   previousSignature = current;
-  if (!force && (!steady || changedTiles(current, lastSentSignature) < 14 || Date.now() - lastRemarkAt < cooldown())) return;
+  const differs = changedTiles(current, lastSentSignature) >= 14; // compared with what she last looked at, so a change during the cooldown is not forgotten
+  if (differs) changeSeenAt ||= now; else changeSeenAt = 0;
+  if (now - lastGlanceAt < 4000) return; // hard bound on API use
+  if (!force) {
+    if (!differs || settings.talk === 'asked' || now - lastRemarkAt < cooldown()) return;
+    if (moving && now - changeSeenAt < 8000) return; // wait for a steady frame, but never more than 8 s: a video never settles
+    if (now - lastGlanceAt < 10_000) return; // she looked recently and stayed quiet
+  }
   lastSentSignature = current;
+  lastGlanceAt = now; changeSeenAt = 0;
   busy = true;
+  looking = true; renderShare();
   const turnAtStart = userTurns;
   if (avatarReady) lookAt(0.75, 0.25); // she visibly looks over at the screen
   try {
-    const turn = await api('/api/turn', { kind: 'observe', image: frameJpeg(), name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
+    const turn = await api('/api/turn', { kind: 'observe', image: frameJpeg(), surface: screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface || '', name: settings.name, tone: settings.tone, language: settings.language, last: lastRemark, remarks: remarks.slice(-4), history: history.slice(-6) });
     if (avatarReady) lookAt(0, 0);
     // the user started talking or typing meanwhile: their turn wins, drop this remark
-    if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns) {
+    if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns && !sharePaused) {
       remarks.push(turn.text);
       lastRemark = turn.text;
       lastRemarkAt = Date.now();
-      busy = false;
+      busy = false; looking = false; renderShare();
       await say(turn.text, turn.emotion);
+      // on a whole-screen share her own page is in view: what her speech changed is not news
+      if (screenStream?.getVideoTracks()[0]?.getSettings?.().displaySurface === 'monitor') { lastSentSignature = signature(); previousSignature = lastSentSignature; }
     }
   } catch (error) {
     console.warn('glance failed', error);
   } finally {
     if (avatarReady && !speaking) lookAt(0, 0);
-    busy = false;
+    busy = false; looking = false; renderShare();
   }
 }
 // A worker's timer keeps ticking at full rate when this tab is in the background (page timers are throttled there).

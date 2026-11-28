@@ -24,6 +24,27 @@
       <div class="caption" id="caption" aria-live="polite"></div>
       <video id="screen" muted playsinline hidden></video>
       <div class="share-pill" id="share-pill" hidden><i></i><span id="share-label">Sharing</span></div>
+      <aside class="side" id="side">
+        <ol class="guide" id="guide" hidden aria-label="Getting started">
+          <li data-step="share"><span id="g-share">Share a screen</span></li>
+          <li data-step="mini"><span id="g-mini">Open the mini window</span></li>
+          <li data-step="talk"><span id="g-talk">Hold <kbd>Space</kbd> and talk</span></li>
+          <button type="button" class="guide-x" id="guide-x" aria-label="Hide the guide">×</button>
+        </ol>
+        <div class="sharebox" id="sharebox" hidden>
+          <video id="share-preview" muted playsinline autoplay></video>
+          <div class="sharebox-meta"><strong id="share-kind"></strong><span id="share-state"></span></div>
+          <div class="sharebox-actions">
+            <button type="button" id="share-pause" class="ghost"></button>
+            <button type="button" id="share-stop" class="ghost danger"></button>
+          </div>
+          <p class="sharebox-note" id="share-note"></p>
+          <div class="offer" id="mini-offer" hidden>
+            <span id="offer-text"></span>
+            <button type="button" id="offer-mini" class="primary"></button>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <section class="controls">
@@ -36,7 +57,7 @@
     </section>
 
     <section class="hint" id="hint">
-      Share a tab, window or your whole screen. Mio reacts when something new appears, and answers when you hold <kbd>Space</kbd> or the button and talk.
+      Share a tab, window or your whole screen. Mio reacts when something new appears. Nothing is recorded or stored.
     </section>
 
     <ol class="log" id="log" aria-label="Conversation"></ol>
