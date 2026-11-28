@@ -317,7 +317,7 @@ async function say(text, emotion = 'neutral', first = null) {
   let next = null;
   if (voiced) {
     const preloaded = first && first.part === parts[0] ? first.promise : null;
-    next = Promise.resolve(preloaded).then((audio) => audio || api('/api/tts', { text: parts[0], tone: settings.tone }, true));
+    next = Promise.resolve(preloaded).then((audio) => audio || api('/api/tts', { text: parts[0], tone: settings.tone, emotion }, true));
     next.catch(() => {});
   }
   if (fillerPlaying) await Promise.race([fillerPlaying, sleep(200)]); // let a nearly finished "Hmm," end, but never wait long
@@ -332,7 +332,7 @@ async function say(text, emotion = 'neutral', first = null) {
       for (let i = 0; i < parts.length; i++) {
         const audio = await next;
         if (generation !== speechGeneration) return;
-        if (i + 1 < parts.length) next = api('/api/tts', { text: parts[i + 1], tone: settings.tone }, true);
+        if (i + 1 < parts.length) next = api('/api/tts', { text: parts[i + 1], tone: settings.tone, emotion }, true);
         await playClip(audio, parts[i]);
         if (generation !== speechGeneration) return;
       }
