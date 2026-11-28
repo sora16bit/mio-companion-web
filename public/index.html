@@ -10,11 +10,11 @@
 <body>
   <main class="app">
     <header class="top">
-      <div class="brand"><span class="dot"></span><strong id="name-label">Mio</strong><span class="tag">your screen-side companion</span></div>
+      <div class="brand"><span class="dot"></span><strong id="name-label">Mio</strong><span class="tag" data-ja="画面のそばにいる相棒">your screen-side companion</span></div>
       <div class="top-actions">
-        <span id="status" class="status">Loading…</span>
-        <button type="button" id="mini-button" class="ghost" title="Keep Mio on top of your other windows">Mini window ↗</button>
-        <button type="button" id="settings-button" class="ghost" aria-expanded="false">Settings</button>
+        <span id="status" class="status" role="status" aria-live="polite">Loading…</span>
+        <button type="button" id="mini-button" class="ghost" data-title-ja="Mioを他のウィンドウの前面に表示します" title="Keep Mio on top of your other windows">Mini window ↗</button>
+        <button type="button" id="settings-button" class="ghost" aria-expanded="false" aria-haspopup="dialog" data-ja="設定">Settings</button>
       </div>
     </header>
 
@@ -42,35 +42,34 @@
     <ol class="log" id="log" aria-label="Conversation"></ol>
   </main>
 
-  <dialog id="settings">
+  <dialog id="settings" aria-labelledby="settings-title">
     <form method="dialog" class="settings">
-      <h2>Settings</h2>
-      <label>Name <input name="name" maxlength="24" /></label>
-      <label>Way of talking
+      <h2 id="settings-title" data-ja="設定">Settings</h2>
+      <label><span data-ja="名前">Name</span> <input name="name" maxlength="24" /></label>
+      <label><span data-ja="話し方">Way of talking</span>
         <select name="tone">
-          <option value="cheerful">Cheerful</option><option value="gentle">Gentle</option>
-          <option value="cool">Cool</option><option value="polite">Polite</option>
+          <option value="cheerful" data-ja="元気">Cheerful</option><option value="gentle" data-ja="やさしい">Gentle</option>
+          <option value="cool" data-ja="クール">Cool</option><option value="polite" data-ja="丁寧">Polite</option>
         </select></label>
-      <label>Language
+      <label><span data-ja="言語">Language</span>
         <select name="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
-      <label>How often she speaks up
-        <select name="talk"><option value="often">Often</option><option value="sometimes">Sometimes</option><option value="asked">Only when asked</option></select></label>
-      <menu><button value="save" class="primary">Save</button></menu>
+      <label><span data-ja="話しかける頻度">How often she speaks up</span>
+        <select name="talk"><option value="often" data-ja="よく">Often</option><option value="sometimes" data-ja="ときどき">Sometimes</option><option value="asked" data-ja="聞かれたときだけ">Only when asked</option></select></label>
+      <menu><button value="save" class="primary" data-ja="保存">Save</button></menu>
     </form>
   </dialog>
 
-  <dialog id="gate">
+  <dialog id="gate" aria-labelledby="gate-title">
     <form method="dialog" class="settings" id="gate-form">
-      <h2>Meet Mio</h2>
-      <p>Enter the demo passcode to wake her up. This also turns on sound.</p>
-      <label>Passcode <input name="passcode" type="password" autocomplete="off" required /></label>
-      <p class="error" id="gate-error" hidden></p>
-      <menu><button class="primary">Start</button></menu>
+      <h2 id="gate-title" data-ja="Mioに会う">Meet Mio</h2>
+      <p data-ja="デモ用の合言葉を入力すると起動します。音声もオンになります。">Enter the demo passcode to wake her up. This also turns on sound.</p>
+      <label><span data-ja="合言葉">Passcode</span> <input name="passcode" type="password" autocomplete="off" required autofocus /></label>
+      <p class="error" id="gate-error" role="alert" hidden></p>
+      <menu><button class="primary" data-ja="スタート">Start</button></menu>
     </form>
   </dialog>
 
-  <footer class="foot">Built with Perxona Connect Kit (Direct mode, own VRM + motions) · voice by ElevenLabs · screen understanding by OpenAI.
-    Only the screen you choose is used; nothing is stored.</footer>
+  <footer class="foot" id="foot"></footer>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

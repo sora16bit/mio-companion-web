@@ -69,7 +69,29 @@ function renderName() {
     mini.pill.hidden = !screenStream;
     mini.talk.classList.toggle('on', Boolean(recording));
   }
-  document.title = `${settings.name} — an AI companion who looks at your screen with you`;
+  document.title = t(`${settings.name} — an AI companion who looks at your screen with you`, `${settings.name} — 画面を一緒に見てくれるAIコンパニオン`);
+  document.documentElement.lang = settings.language;
+  for (const el of document.querySelectorAll('[data-ja]')) { el.dataset.en ??= el.textContent; el.textContent = t(el.dataset.en, el.dataset.ja); }
+  $('mini-button').title = t('Keep her on top of your other windows', '他のウィンドウの前面に表示します');
+  $('share-label').textContent = t(`${settings.name} can see it`, `${settings.name}が見ています`);
+  renderFooter();
+  if (mini) {
+    mini.pill.querySelector('span').textContent = $('share-label').textContent;
+    mini.input.placeholder = $('message').placeholder;
+    mini.toggle.title = mini.toggle.ariaLabel = t('Type to her / see the conversation', '文字で話す / 会話を見る');
+    mini.send.ariaLabel = t('Send', '送信');
+    mini.talk.ariaLabel = $('talk-label').textContent;
+    miniWindow.document.title = settings.name;
+    miniWindow.document.documentElement.lang = settings.language;
+  }
+}
+
+let voiceKind = '';
+function renderFooter() {
+  const voice = voiceKind === 'elevenlabs' ? 'ElevenLabs' : voiceKind ? 'OpenAI' : '';
+  $('foot').textContent = settings.language === 'ja'
+    ? `Perxona Connect Kit（Directモード、独自VRM+モーション）で構築${voice ? ` · 音声: ${voice}` : ''} · 画面の理解: OpenAI。選んだ画面だけを使用し、何も保存しません。`
+    : `Built with Perxona Connect Kit (Direct mode, own VRM + motions)${voice ? ` · voice by ${voice}` : ''} · screen understanding by OpenAI. Only the screen you choose is used; nothing is stored.`;
 }
 
 function log(role, text) {
@@ -80,7 +102,9 @@ function log(role, text) {
   who.textContent = role === 'user' ? t('You', 'あなた') : settings.name;
   item.append(who, document.createTextNode(text));
   $('log').prepend(item);
-  if (mini) mini.log.prepend(mini.log.ownerDocument.importNode(item, true));
+  if (mini) { mini.log.prepend(mini.log.ownerDocument.importNode(item, true)); mini.log.scrollTop = 0; }
+  for (const list of [$('log'), mini?.log]) while (list && list.children.length > 80) list.lastElementChild.remove();
+  if (history.length > 200) history.splice(0, history.length - 200);
 }
 
 let captionTimer = 0;
@@ -481,15 +505,22 @@ function avatarCanvas() {
   return (presenter.shadowRoot && search(presenter.shadowRoot)) || search(presenter);
 }
 
+let miniOpening = false;
 async function toggleMini() {
   if (miniWindow) { miniWindow.close(); return; }
+  if (miniOpening) return; // a second click while the window is still being created
   if (!('documentPictureInPicture' in window)) {
     status(t('The mini window needs Chrome or Edge on a computer.', '小窓はPCのChromeかEdgeで使えます。'));
     return;
   }
   const canvas = avatarCanvas();
   if (!canvas) { status(t('She is still loading. Try again in a moment.', 'まだ読み込み中です。少し待ってからもう一度。')); return; }
-  const win = await documentPictureInPicture.requestWindow({ width: 340, height: 430 });
+  miniOpening = true;
+  let win;
+  try { win = await documentPictureInPicture.requestWindow({ width: 340, height: 430 }); }
+  catch (error) { console.warn('mini window failed', error); status(t('Could not open the mini window.', '小窓を開けませんでした。')); return; }
+  finally { miniOpening = false; }
+  if (miniWindow) { win.close(); return; }
   miniWindow = win;
   window.__miniWindow = win; // for diagnostics
   const doc = win.document;
@@ -508,7 +539,7 @@ async function toggleMini() {
     </section>
     <div class="mini-bar">
       <button type="button" class="talk"><span class="mic"></span><span class="mini-talk-label"></span></button>
-      <button type="button" class="ghost mini-chat-toggle" title="Type to her / see the conversation">💬</button>
+      <button type="button" class="ghost mini-chat-toggle" aria-expanded="false">💬</button>
       <button type="button" class="ghost mini-share"></button>
     </div>`;
   const view = doc.querySelector('video');
@@ -518,10 +549,11 @@ async function toggleMini() {
     caption: doc.querySelector('.caption'), talk: doc.querySelector('.talk'), talkLabel: doc.querySelector('.mini-talk-label'),
     share: doc.querySelector('.mini-share'), pill: doc.querySelector('.share-pill'), status: doc.querySelector('.mini-status'),
     chat: doc.querySelector('.mini-chat'), log: doc.querySelector('.log'), input: doc.querySelector('.chat input'),
+    toggle: doc.querySelector('.mini-chat-toggle'), send: doc.querySelector('.chat button'),
   };
+  mini.status.textContent = $('status').textContent;
+  if ($('caption').classList.contains('on')) { mini.caption.textContent = $('caption').textContent; mini.caption.classList.add('on'); }
   for (const node of $('log').children) mini.log.append(doc.importNode(node, true));
-  mini.input.placeholder = $('message').placeholder;
-  mini.pill.querySelector('span').textContent = t(`${settings.name} can see it`, `${settings.name}が見ています`);
   mini.talk.addEventListener('pointerdown', (event) => { event.preventDefault(); mini.talk.setPointerCapture(event.pointerId); void startTalking(); });
   mini.talk.addEventListener('pointerup', stopTalking);
   mini.talk.addEventListener('pointercancel', stopTalking);
@@ -529,7 +561,12 @@ async function toggleMini() {
   doc.querySelector('.mini-chat-toggle').addEventListener('click', () => {
     mini.chat.hidden = !mini.chat.hidden;
     doc.body.classList.toggle('chatting', !mini.chat.hidden);
+    mini.toggle.setAttribute('aria-expanded', String(!mini.chat.hidden));
     if (!mini.chat.hidden) mini.input.focus();
+  });
+  doc.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || mini.chat.hidden) return;
+    mini.chat.hidden = true; doc.body.classList.remove('chatting'); mini.toggle.setAttribute('aria-expanded', 'false'); mini.toggle.focus();
   });
   doc.querySelector('.chat').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -541,9 +578,13 @@ async function toggleMini() {
   });
   const typing = (event) => event.target instanceof win.HTMLInputElement;
   doc.addEventListener('keydown', (event) => { if (event.code === 'Space' && !event.repeat && !typing(event)) { event.preventDefault(); void startTalking(); } });
-  doc.addEventListener('keyup', (event) => { if (event.code === 'Space' && !typing(event)) stopTalking(); });
+  doc.addEventListener('keyup', (event) => { if (event.code === 'Space') { if (!typing(event)) event.preventDefault(); stopTalking(); } });
   win.addEventListener('blur', stopTalking);
-  win.addEventListener('pagehide', () => { miniWindow = null; mini = null; window.__rescheduleFrames(); renderName(); });
+  win.addEventListener('pagehide', () => {
+    stopTalking();
+    view.srcObject?.getTracks().forEach((track) => track.stop());
+    miniWindow = null; mini = null; window.__rescheduleFrames(); renderName();
+  });
   window.__rescheduleFrames();
   renderName();
 }
@@ -553,9 +594,12 @@ const settingsDialog = $('settings');
 $('settings-button').addEventListener('click', () => {
   const form = settingsDialog.querySelector('form');
   for (const [key, value] of Object.entries(settings)) if (form.elements[key]) form.elements[key].value = value;
+  settingsDialog.returnValue = ''; // otherwise Escape would re-apply the previous 'save'
   settingsDialog.showModal();
+  $('settings-button').setAttribute('aria-expanded', 'true');
 });
 settingsDialog.addEventListener('close', () => {
+  $('settings-button').setAttribute('aria-expanded', 'false');
   if (settingsDialog.returnValue !== 'save') return;
   const form = settingsDialog.querySelector('form');
   settings = {
@@ -566,10 +610,12 @@ settingsDialog.addEventListener('close', () => {
   fillers = [];
   void prepareFillers();
   renderName();
+  if (mini) mini.status.textContent = $('status').textContent;
 });
 
 async function checkPasscode(code) {
-  const response = await fetch('/api/status', { headers: { 'x-demo-passcode': code } });
+  const response = await fetch('/api/status', { headers: { 'x-demo-passcode': code }, signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`http_${response.status}`);
   return response.json();
 }
 
@@ -580,20 +626,34 @@ async function unlockAudio() {
 }
 
 const gate = $('gate');
+gate.addEventListener('cancel', (event) => event.preventDefault()); // Escape must not leave a dead page
+let gateBusy = false;
 $('gate-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const code = event.target.elements.passcode.value.trim();
+  if (gateBusy) return;
+  const field = event.target.elements.passcode;
+  const code = field.value.trim();
+  if (!code) return;
+  gateBusy = true;
+  const startButton = event.target.querySelector('menu button');
+  startButton.disabled = true;
   void unlockAudio();
   speechSynthesis.speak(new SpeechSynthesisUtterance('')); // unlock the fallback voice inside the gesture
-  const result = await checkPasscode(code).catch(() => ({}));
-  if (!result.passcodeOk) {
+  let result;
+  try { result = await checkPasscode(code); } catch { result = null; } finally { gateBusy = false; startButton.disabled = false; }
+  if (!result?.passcodeOk) {
     $('gate-error').hidden = false;
-    $('gate-error').textContent = 'That passcode did not work.';
+    $('gate-error').textContent = result
+      ? t('That passcode did not work. Please try again.', '合言葉が違います。もう一度お試しください。')
+      : t('Could not reach the server. Check your connection and try again.', 'サーバーに接続できません。接続を確認してもう一度お試しください。');
+    field.select();
     return;
   }
+  $('gate-error').hidden = true;
   passcode = code;
   localStorage.setItem('mio-passcode', code);
   ttsReady = result.tts;
+  voiceKind = result.voice || voiceKind; renderFooter();
   gate.close();
   void greet();
 });
@@ -602,7 +662,7 @@ let greeted = false;
 async function greet() {
   if (greeted) return;
   greeted = true;
-  while (!avatarSettled) await sleep(200);
+  for (let i = 0; !avatarSettled && i < 150; i++) await sleep(200); // never wait forever on a stuck SDK download
   status(t('Ready', '準備OK'));
   await say(t(`Hi, I'm ${settings.name}! Share a screen and I'll keep you company.`, `やっほー、${settings.name}だよ！画面を共有してくれたら、一緒に見てるね。`), 'joy');
   void prepareFillers();
@@ -612,15 +672,21 @@ document.addEventListener('pointerdown', () => void unlockAudio(), { once: false
 
 async function start() {
   renderName();
+  fetch('/api/status').then((r) => r.json()).then((s) => { voiceKind = s.voice || ''; renderFooter(); }).catch(() => {});
   const avatar = loadAvatar()
     .catch((error) => { console.warn('avatar failed', error); status(t('Her 3D view did not load. She can still talk; reload to retry.', '3D表示を読み込めませんでした。会話はできます。再読み込みで再試行。')); stage.dataset.booting = 'false'; })
     .finally(() => { avatarSettled = true; });
-  const known = passcode ? await checkPasscode(passcode).catch(() => ({})) : {};
+  let known = {};
+  if (passcode) try { known = await checkPasscode(passcode); } catch { /* offline: ask again below */ }
+  if (passcode && known.passcodeOk === false) localStorage.removeItem('mio-passcode'); // the server no longer accepts it
   if (known.passcodeOk) {
     ttsReady = known.tts;
-    // audio needs one gesture: the first click anywhere unlocks it and she greets
+    voiceKind = known.voice || voiceKind; renderFooter();
+    // audio needs one gesture: the first click or key press anywhere unlocks it and she greets
     status(t('Click anywhere to say hi', 'どこかをクリックすると挨拶します'));
-    document.addEventListener('pointerdown', () => void greet(), { once: true });
+    const wake = () => { document.removeEventListener('pointerdown', wake); document.removeEventListener('keydown', wake); void unlockAudio(); void greet(); };
+    document.addEventListener('pointerdown', wake);
+    document.addEventListener('keydown', wake);
   } else {
     passcode = '';
     gate.showModal();

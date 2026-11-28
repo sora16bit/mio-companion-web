@@ -13,10 +13,10 @@ createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     const name = url.pathname.slice(5).replace(/[^a-z]/g, '');
     const chunks = []; for await (const c of req) chunks.push(c);
-    req.body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString() || '{}') : {};
+    try { req.body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString() || '{}') : {}; } catch { res.statusCode = 400; return res.end('bad json'); }
     const shim = { status(code) { res.statusCode = code; return shim; }, setHeader: (k, v) => res.setHeader(k, v),
       json(v) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)); }, send(v) { res.end(v); } };
-    try { (await import(`./api/${name}.js`)).default(req, shim); } catch (e) { res.statusCode = 500; res.end(String(e)); }
+    try { await (await import(`./api/${name}.js`)).default(req, shim); } catch (e) { res.statusCode = 500; res.end(String(e)); }
     return;
   }
   const file = normalize(join('public', url.pathname === '/' ? 'index.html' : url.pathname));
