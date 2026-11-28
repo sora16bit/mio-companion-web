@@ -38,7 +38,7 @@ await js(`(async () => {
   const of = window.fetch; window.fetch = (...a) => { const u = String(a[0]); const t0 = T(); return of(...a).then((r) => { window.__ev.push(['fetch ' + u + ' headers', T(), t0]); return r; }); };
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) window.__ev.push([n.className + ': ' + n.textContent.slice(0, 60), T()]); }).observe(document.getElementById('log'), { childList: true });
   const ctx = new AudioContext(); const dest = ctx.createMediaStreamDestination();
-  const res = await of('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json', 'x-demo-passcode': 'test-code' }, body: JSON.stringify({ text: 'Hey Mio, what do you think of this poster?' }) });
+  const res = await of('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json', 'x-demo-passcode': '${process.env.PASSCODE || 'test-code'}' }, body: JSON.stringify({ text: 'Hey Mio, what do you think of this poster?' }) });
   window.__clip = await ctx.decodeAudioData(await res.arrayBuffer());
   window.__play = () => { const s = ctx.createBufferSource(); s.buffer = window.__clip; s.connect(dest); s.start(); };
   navigator.mediaDevices.getUserMedia = async () => dest.stream;
