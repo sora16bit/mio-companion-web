@@ -35,6 +35,7 @@ await js(`(() => {
   navigator.mediaDevices.getDisplayMedia = async () => c.captureStream(5);
   return 'ok';
 })()`);
+writeFileSync(OUT + 'main-cold.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 await js(`document.getElementById('share').click()`);
 const t0 = Date.now(); const seen = new Set();
 for (let k = 0; k < 64; k++) {
@@ -42,6 +43,7 @@ for (let k = 0; k < 64; k++) {
   const lines = await js(`[...document.querySelectorAll('#log li.mio')].map(l => l.textContent)`);
   for (const l of lines || []) if (!seen.has(l)) { seen.add(l); console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', l); }
 }
+writeFileSync(OUT + 'main-sharing.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 console.log('open mini:', await js(`document.getElementById('mini-button').click(), new Promise(r => setTimeout(() => r(!!window.__miniWindow && !window.__miniWindow.closed), 2500))`));
 console.log('mini log items:', await js(`window.__miniWindow.document.querySelectorAll('.log li').length`));
 await js(`(() => { const d = window.__miniWindow.document; d.querySelector('.mini-chat-toggle').click(); d.querySelector('.chat input').value = 'Which slide did you like best?'; d.querySelector('.chat').requestSubmit(); })()`);
