@@ -1,6 +1,32 @@
 // Mio: a screen-side AI companion. Perxona Presenter (Direct mode) renders her own VRM with her own motions;
 // ElevenLabs gives her a voice; OpenAI looks at the screen the user chose to share.
 const SDK = 'https://cdn.perxona.ai/asia/prod/connect/latest/widget/entry/presenter.js';
+
+// The always-on-top mini window shows her while this tab is in the background. Browsers stop
+// requestAnimationFrame in hidden tabs, which would freeze her, so while the mini window is open the
+// animation frames come from that (visible) window instead. Installed before the SDK loads.
+let miniWindow = null;
+{
+  const nativeRequest = window.requestAnimationFrame.bind(window);
+  const pending = new Map();
+  let sequence = 0;
+  const schedule = (run) => {
+    if (miniWindow && !miniWindow.closed && document.visibilityState === 'hidden') miniWindow.requestAnimationFrame(run);
+    else nativeRequest(run);
+  };
+  window.requestAnimationFrame = (callback) => {
+    const id = ++sequence;
+    const run = (time) => { if (pending.delete(id)) callback(time ?? performance.now()); };
+    pending.set(id, run);
+    schedule(run);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => { pending.delete(id); };
+  // frames already waiting on the hidden tab would never fire: hand them to the other clock
+  const reschedule = () => { for (const run of [...pending.values()]) schedule(run); };
+  document.addEventListener('visibilitychange', reschedule);
+  window.__rescheduleFrames = reschedule;
+}
 const $ = (id) => document.getElementById(id);
 const presenter = $('presenter');
 const stage = $('stage');
@@ -22,16 +48,24 @@ let lastRemarkAt = 0;
 let lastSentSignature = null;
 let previousSignature = null;
 let firstGlance = false;
+let mini = null; // elements of the always-on-top mini window
 
 const t = (en, ja) => (settings.language === 'ja' ? ja : en);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function status(text) { $('status').textContent = text; }
+function status(text) { $('status').textContent = text; if (mini) mini.status.textContent = text; }
 function renderName() {
   $('name-label').textContent = settings.name;
   $('message').placeholder = t(`Or type to ${settings.name}…`, `${settings.name}に文字で話しかける…`);
   $('talk-label').textContent = recording ? t('Listening… release to send', '聞いてるよ…離すと送信') : t('Hold to talk', '長押しで話す');
   $('share').textContent = screenStream ? t('Stop sharing', '共有を停止') : t('Share a screen', '画面を共有');
+  $('mini-button').textContent = miniWindow ? t('Close mini window', '小窓を閉じる') : t('Mini window ↗', '小窓で表示 ↗');
+  if (mini) {
+    mini.talkLabel.textContent = $('talk-label').textContent;
+    mini.share.textContent = $('share').textContent;
+    mini.pill.hidden = !screenStream;
+    mini.talk.classList.toggle('on', Boolean(recording));
+  }
   document.title = `${settings.name} — an AI companion who looks at your screen with you`;
 }
 
@@ -48,10 +82,10 @@ function log(role, text) {
 let captionTimer = 0;
 function caption(text) {
   const el = $('caption');
-  el.textContent = text;
-  el.classList.toggle('on', Boolean(text));
+  const targets = [el, mini?.caption].filter(Boolean);
+  for (const target of targets) { target.textContent = text; target.classList.toggle('on', Boolean(text)); }
   clearTimeout(captionTimer);
-  if (text) captionTimer = setTimeout(() => el.classList.remove('on'), Math.max(4000, text.length * 90));
+  if (text) captionTimer = setTimeout(() => { for (const target of [el, mini?.caption].filter(Boolean)) target.classList.remove('on'); }, Math.max(4000, text.length * 90));
 }
 
 async function api(path, body, binary = false) {
@@ -258,6 +292,7 @@ async function toggleShare() {
   lastRemarkAt = 0;
   renderName();
   firstGlance = true; // she comments on the newly shared screen as soon as she is free
+  if (!miniWindow && 'documentPictureInPicture' in window) status(t('Tip: open the mini window to keep her on top while you work.', 'ヒント：小窓で表示すると、作業中も最前面にいます。'));
 }
 
 function stopShare() {
@@ -394,6 +429,64 @@ $('chat').addEventListener('submit', (event) => {
   stopSpeaking();
   void chat(text);
 });
+
+// ---------------------------------------------------------------- mini window (always on top)
+function avatarCanvas() {
+  const search = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.tagName === 'CANVAS') return el;
+      const inner = el.shadowRoot && search(el.shadowRoot);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  return (presenter.shadowRoot && search(presenter.shadowRoot)) || search(presenter);
+}
+
+async function toggleMini() {
+  if (miniWindow) { miniWindow.close(); return; }
+  if (!('documentPictureInPicture' in window)) {
+    status(t('The mini window needs Chrome or Edge on a computer.', '小窓はPCのChromeかEdgeで使えます。'));
+    return;
+  }
+  const canvas = avatarCanvas();
+  if (!canvas) { status(t('She is still loading. Try again in a moment.', 'まだ読み込み中です。少し待ってからもう一度。')); return; }
+  const win = await documentPictureInPicture.requestWindow({ width: 340, height: 430 });
+  miniWindow = win;
+  window.__miniWindow = win; // for diagnostics
+  const doc = win.document;
+  doc.title = settings.name;
+  const link = doc.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('/style.css', location.href).href;
+  doc.head.append(link);
+  doc.body.className = 'mini';
+  doc.body.innerHTML = `
+    <video class="mini-video" autoplay muted playsinline></video>
+    <div class="share-pill" hidden><i></i><span></span></div>
+    <div class="mini-status"></div>
+    <div class="caption"></div>
+    <div class="mini-bar">
+      <button type="button" class="talk"><span class="mic"></span><span class="mini-talk-label"></span></button>
+      <button type="button" class="ghost mini-share"></button>
+    </div>`;
+  const view = doc.querySelector('video');
+  view.srcObject = canvas.captureStream(30);
+  void view.play().catch(() => {});
+  mini = {
+    caption: doc.querySelector('.caption'), talk: doc.querySelector('.talk'), talkLabel: doc.querySelector('.mini-talk-label'),
+    share: doc.querySelector('.mini-share'), pill: doc.querySelector('.share-pill'), status: doc.querySelector('.mini-status'),
+  };
+  mini.pill.querySelector('span').textContent = t(`${settings.name} can see it`, `${settings.name}が見ています`);
+  mini.talk.addEventListener('pointerdown', (event) => { event.preventDefault(); mini.talk.setPointerCapture(event.pointerId); void startTalking(); });
+  mini.talk.addEventListener('pointerup', stopTalking);
+  mini.talk.addEventListener('pointercancel', stopTalking);
+  mini.share.addEventListener('click', () => void toggleShare());
+  doc.addEventListener('keydown', (event) => { if (event.code === 'Space' && !event.repeat) { event.preventDefault(); void startTalking(); } });
+  doc.addEventListener('keyup', (event) => { if (event.code === 'Space') stopTalking(); });
+  win.addEventListener('pagehide', () => { miniWindow = null; mini = null; window.__rescheduleFrames(); renderName(); });
+  window.__rescheduleFrames();
+  renderName();
+}
+$('mini-button').addEventListener('click', () => void toggleMini());
 
 const settingsDialog = $('settings');
 $('settings-button').addEventListener('click', () => {
