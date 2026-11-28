@@ -78,3 +78,4 @@ body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; pos
 .mini.chatting .caption { display: none; }
 @media (max-width: 250px) { .mini-share { display: none; } .mini-talk-label { font-size: .9em; } }
 @media (max-height: 210px) { .mini-status, .mini .share-pill span { display: none; } }
+.stage { contain: layout paint; }
