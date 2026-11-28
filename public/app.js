@@ -541,11 +541,12 @@ function stopShare(fromBrowser = false, quiet = false) {
   $('share-preview').srcObject = null;
   $('share-pill').hidden = true;
   looking = false; firstGlance = false;
-  status(fromBrowser ? t('Sharing stopped from the browser.', 'ブラウザ側で共有が停止されました。') : t('Sharing stopped. Nothing was saved.', '共有を停止しました。何も保存されていません。'));
+  status(fromBrowser ? t('Sharing stopped from the browser.', 'ブラウザ側で共有が停止されました。') : t('Sharing stopped. No screen was saved.', '共有を停止しました。画面は保存していません。'));
   renderName();
 }
 
-const recapLabel = { catch: ['Catch', '気づき'], idea: ['Idea', 'アイデア'], cheer: ['Cheer', '応援'], question: ['Question', '質問'] };
+// what she caught for you (work) and the moments you shared (company) sit side by side: both are why she is here
+const recapLabel = { catch: ['Catch', '気づき'], idea: ['Idea', 'アイデア'], cheer: ['Together', 'いっしょに'], question: ['Curious', '興味'] };
 const recapIcon = { catch: '!', idea: '*', cheer: '+', question: '?' };
 function recapText() {
   const minutes = $('recap').dataset.minutes;
@@ -556,7 +557,7 @@ function showRecap(minutes) {
   box.dataset.minutes = minutes;
   $('recap-title').textContent = t(`Today with ${settings.name}`, `${settings.name}と今日`);
   const counts = Object.keys(recapLabel).map((k) => [k, recapItems.filter((i) => i.type === k).length]).filter(([, n]) => n)
-    .map(([k, n]) => t(`${n} ${recapLabel[k][0].toLowerCase()}${k === 'catch' && n > 1 ? 'es' : n > 1 ? 's' : ''}`, `${recapLabel[k][1]}${n}件`));
+    .map(([k, n]) => t({ catch: `${n} catch${n > 1 ? 'es' : ''}`, idea: `${n} idea${n > 1 ? 's' : ''}`, cheer: `${n} moment${n > 1 ? 's' : ''} together`, question: `${n} question${n > 1 ? 's' : ''}` }[k], `${recapLabel[k][1]}${n}件`));
   $('recap-counts').textContent = [t(`${minutes} min together`, `いっしょに${minutes}分`), ...counts].join(' · ');
   const list = $('recap-list');
   list.replaceChildren(...recapItems.slice(-6).map((item) => {
@@ -702,6 +703,7 @@ async function care() {
     const turn = await api('/api/turn', { kind: 'care', minutes: Math.round((now - shareStartedAt) / 60000), user: settings.user, name: settings.name, tone: settings.tone, language: settings.language, remarks: remarks.slice(-4) });
     if (turn.decision === 'speak' && turn.text && screenStream && !recording && turnAtStart === userTurns && !sharePaused) {
       remarks.push(turn.text);
+      if (typeof recapItems !== 'undefined') recapItems.push({ type: 'cheer', text: turn.text });
       busy = false;
       await say(turn.text, turn.emotion || 'joy');
       lastActiveAt = Date.now(); // a check-in counts as company: the next one waits a full gap

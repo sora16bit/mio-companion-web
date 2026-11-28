@@ -17,7 +17,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 900, dev
 await send('Page.navigate', { url: (process.env.APP_URL || 'http://127.0.0.1:4400/') + '?code=' + (process.env.PASSCODE || 'test-code') });
 await sleep(6000);
 console.log('gate open:', await js(`document.getElementById('gate').open`), '| wake visible:', await js(`!document.getElementById('wake').hidden`), '| url:', await js('location.href'));
-writeFileSync('sample-0.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+writeFileSync((process.env.OUT_DIR || process.env.TEMP || '.') + '/sample-0.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 await js(`document.getElementById('wake').click()`);
 await sleep(5000);
 await js(`document.getElementById('sample').click()`);
@@ -26,7 +26,7 @@ for (let k = 0; k < 100; k++) {
   await sleep(500);
   const lines = await js(`[...document.querySelectorAll('#log li.mio')].map(l => l.textContent)`);
   for (const l of lines || []) if (!seen.has(l)) { seen.add(l); console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', l); }
-  if (k === 30) writeFileSync('sample-1.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  if (k === 30) writeFileSync((process.env.OUT_DIR || process.env.TEMP || '.') + '/sample-1.png', Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 }
 console.log(logs.join('\n'));
 await send('Browser.close'); await sleep(300); edge.kill(); process.exit(0);
