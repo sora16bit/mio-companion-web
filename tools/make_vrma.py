@@ -98,67 +98,77 @@ def pulse(t, start, rise, hold, fall):
 
 
 def idle(t):
-    # a calm stand that reads at a glance: breathing, weight shift, a slow look and head tilt (loops in 8 s)
-    b, sway, look = wave(t, 4), wave(t, 8), wave(t, 8, 0.25)
+    # a calm stand that is clearly alive: breathing at 3 s, a weight shift every 6 s with a smaller echo on the
+    # half period, a slow look and tilt, and two quick head settles (loops in 6 s)
+    b, sway, look = wave(t, 3), wave(t, 6), wave(t, 6, 0.25)
+    shift = sway + 0.35 * wave(t, 3, 0.1)
+    settle1, settle2 = pulse(t, 1.4, 0.18, 0.25, 0.5), pulse(t, 4.1, 0.2, 0.3, 0.55)
     return {
-        'hips': (0, 0.06 * sway, 0.025 * sway), 'spine': (0.02 * b, 0, -0.025 * sway), 'chest': (0.02 * b, 0.03 * look, 0),
-        'upperChest': (-0.01 * b, 0, 0), 'neck': (0, 0.03 * look, 0),
-        'head': (0.04 * wave(t, 8, 0.6), 0.06 * look, 0.07 * wave(t, 8, 0.1)),
-        'leftShoulder': (0, 0, 0.02 * b), 'rightShoulder': (0, 0, -0.02 * b),
-        'leftUpperArm': (0, 0, 0.03 * b), 'rightUpperArm': (0, 0, -0.03 * b),
+        'hips': (0, 0.05 * sway, 0.03 * shift), 'spine': (0.025 * b, 0, -0.03 * shift), 'chest': (0.025 * b, 0.03 * look, 0.01 * shift),
+        'upperChest': (-0.012 * b, 0, 0), 'neck': (0.01 * settle1, 0.03 * look + 0.02 * settle2, 0),
+        'head': (0.04 * wave(t, 6, 0.6) + 0.05 * settle1 - 0.03 * settle2, 0.06 * look - 0.05 * settle1 + 0.05 * settle2, 0.07 * wave(t, 6, 0.1) + 0.03 * settle2),
+        'leftShoulder': (0, 0, 0.025 * b), 'rightShoulder': (0, 0, -0.025 * b),
+        'leftUpperArm': (0, 0, 0.035 * b), 'rightUpperArm': (0, 0, -0.035 * b),
     }
 
 
 def idle_look(t):
-    # curious: glances left, then right, a little lean each time (8 s)
-    left, right = pulse(t, 0.6, 0.6, 1.6, 0.7), pulse(t, 4.2, 0.6, 1.6, 0.7)
+    # curious: glances left, then right, a little lean each time (6 s)
+    left, right = pulse(t, 0.4, 0.45, 1.2, 0.55), pulse(t, 3.3, 0.45, 1.2, 0.55)
     yaw = 0.42 * left - 0.42 * right
-    b = wave(t, 4)
+    b = wave(t, 3)
     return {
-        'hips': (0, 0.05 * (left - right), 0), 'spine': (0.02 * b, 0.05 * (left - right), 0), 'chest': (0.02 * b, 0.06 * (left - right), 0),
+        'hips': (0, 0.05 * (left - right), 0), 'spine': (0.025 * b, 0.05 * (left - right), 0), 'chest': (0.025 * b, 0.06 * (left - right), 0),
         'neck': (0, 0.35 * yaw, 0), 'head': (-0.05 * (left + right), 0.65 * yaw, 0.09 * (left - right)),
-        'leftUpperArm': (0, 0, 0.03 * b), 'rightUpperArm': (0, 0, -0.03 * b),
+        'leftUpperArm': (0, 0, 0.035 * b), 'rightUpperArm': (0, 0, -0.035 * b),
     }
 
 
 def idle_sway(t):
-    # in a good mood: sways side to side to a slow beat, arms loose and swinging a little (8 s)
-    s = wave(t, 4)
+    # in a good mood: sways side to side to a light beat, head bobbing on it (6 s)
+    s = wave(t, 3)
     return {
-        'hips': (0, 0, 0.05 * s), 'spine': (0.02, 0, -0.06 * s), 'chest': (0, 0, -0.03 * s),
-        'neck': (0, 0, -0.03 * s), 'head': (0.03, 0.06 * wave(t, 8), -0.1 * s),
+        'hips': (0, 0, 0.05 * s), 'spine': (0.02 + 0.01 * wave(t, 1.5), 0, -0.06 * s), 'chest': (0, 0, -0.03 * s),
+        'neck': (0, 0, -0.03 * s), 'head': (0.03 + 0.015 * wave(t, 1.5), 0.06 * wave(t, 6), -0.1 * s),
         'leftUpperArm': (0, 0, 0.03 * s), 'rightUpperArm': (0, 0, 0.03 * s),
     }
 
 
+def nods(t, times, depth=1.0):
+    """Sum of quick nod envelopes (fast down, slower recover), one per start time."""
+    return depth * sum(pulse(t, start, 0.12, 0.05, 0.3) for start in times)
+
+
 def talking(t):
-    # explaining: arms stay relaxed (procedural hand gestures read as odd on a loop); the life is in the
-    # nods, head turns and a little body lean on the beat (period 4 s)
-    b, beat = wave(t, 4), wave(t, 1)
+    # explaining: arms stay relaxed (procedural hand gestures read as odd on a loop); the life is in quick
+    # nods on irregular beats, small head turns and a little body lean (period 4 s)
+    b = wave(t, 4)
+    nod = nods(t, (0.15, 1.1, 2.0, 2.75, 3.4))
     return {
-        'spine': (0.015 * b, 0.05 * wave(t, 4, 0.3), 0), 'chest': (0.02 * b, 0.03 * wave(t, 4, 0.3), 0),
-        'neck': (0.03 * beat, 0, 0), 'head': (0.05 * beat + 0.02, 0.1 * wave(t, 4), 0.07 * wave(t, 4, 0.2)),
+        'spine': (0.015 * b + 0.01 * nod, 0.05 * wave(t, 4, 0.3), 0), 'chest': (0.02 * b + 0.01 * nod, 0.03 * wave(t, 4, 0.3), 0),
+        'neck': (0.03 * nod, 0, 0), 'head': (0.09 * nod + 0.02, 0.1 * wave(t, 4) + 0.02 * wave(t, 2), 0.07 * wave(t, 4, 0.2)),
         'leftUpperArm': (0, -0.02 * b, 0.02 * b), 'rightUpperArm': (0, 0.02 * b, -0.02 * b),
     }
 
 
 def talking_both(t):
-    # the same, leaning the other way and tilting more, so consecutive loops differ
-    b, beat = wave(t, 4), wave(t, 1, 0.3)
+    # the same with different timing, leaning the other way and tilting more, so consecutive loops differ
+    b = wave(t, 4)
+    nod = nods(t, (0.5, 1.35, 2.3, 3.2), 1.1)
     return {
-        'spine': (0.02 * b, -0.05 * wave(t, 4), 0), 'chest': (0.02 * b, -0.03 * wave(t, 4), 0),
-        'neck': (0.03 * beat, 0, 0), 'head': (0.05 * beat, -0.1 * wave(t, 4, 0.2), -0.08 * wave(t, 4)),
+        'spine': (0.02 * b + 0.01 * nod, -0.05 * wave(t, 4), 0), 'chest': (0.02 * b + 0.01 * nod, -0.03 * wave(t, 4), 0),
+        'neck': (0.03 * nod, 0, 0), 'head': (0.09 * nod, -0.1 * wave(t, 4, 0.2) + 0.02 * wave(t, 2, 0.3), -0.08 * wave(t, 4)),
         'leftUpperArm': (0, -0.02 * b, 0.02 * b), 'rightUpperArm': (0, 0.02 * b, -0.02 * b),
     }
 
 
 def listening(t):
-    # attentive: leans in a little, head tilted, small nods (period 6 s)
-    b = wave(t, 6)
-    nod = pulse(t, 2.0, 0.25, 0.1, 0.35) + pulse(t, 4.4, 0.25, 0.1, 0.35)
+    # attentive: a clear lean toward the user, head tilted, breathing a little faster, two nods (period 6 s)
+    b = wave(t, 3)
+    nod = pulse(t, 1.6, 0.2, 0.1, 0.35) + 0.8 * pulse(t, 4.2, 0.2, 0.1, 0.35)
     return {
-        'spine': (0.05 + 0.01 * b, 0, 0), 'chest': (0.015 * b, 0, 0), 'neck': (-0.02 + 0.05 * nod, 0, 0),
-        'head': (-0.03 + 0.02 * b + 0.1 * nod, 0.06 * wave(t, 6, 0.3), 0.13 + 0.03 * wave(t, 6, 0.5)),
+        'hips': (0.02, 0, 0), 'spine': (0.085 + 0.012 * b, 0, 0), 'chest': (0.04 + 0.012 * b, 0, 0), 'neck': (-0.035 + 0.05 * nod, 0, 0),
+        'head': (-0.05 + 0.015 * b + 0.12 * nod, 0.06 * wave(t, 6, 0.3), 0.16 + 0.03 * wave(t, 6, 0.5)),
         'leftUpperArm': (0, -0.1, 0.04), 'rightUpperArm': (0, 0.1, -0.04),
     }
 
@@ -227,9 +237,9 @@ def build(model, name, seconds, offsets, out):
 def main(model_path, out):
     Path(out).mkdir(parents=True, exist_ok=True)
     model = Glb(model_path)
-    build(model, 'idle', 8.0, idle, out)
-    build(model, 'idle_look', 8.0, idle_look, out)
-    build(model, 'idle_sway', 8.0, idle_sway, out)
+    build(model, 'idle', 6.0, idle, out)
+    build(model, 'idle_look', 6.0, idle_look, out)
+    build(model, 'idle_sway', 6.0, idle_sway, out)
     build(model, 'talking', 4.0, talking, out)
     build(model, 'talking_both', 4.0, talking_both, out)
     build(model, 'listening', 6.0, listening, out)

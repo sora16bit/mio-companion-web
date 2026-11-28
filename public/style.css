@@ -123,3 +123,4 @@ body.mini { margin: 0; height: 100vh; overflow: hidden; background: #0d1222; pos
 .mini-bar .talk.on { border-color: #ff7a9a; }
 .mini-bar button:focus-visible, .mini-chat input:focus-visible { outline-offset: -2px; }
 @media (min-aspect-ratio: 8/5) { .mini-video { object-fit: contain; object-position: 50% 0; } }
+.stage { contain: layout paint; }

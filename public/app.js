@@ -152,7 +152,7 @@ async function loadAvatar() {
   if (!result?.success || !head) throw new Error('avatar_failed');
   const [x, y, z] = head.position;
   presenter.setCameraOrbit?.({ target: { point: [x, y - 0.03, z] }, distance: 1.05, yaw: 0, pitch: 2, fov: 30 });
-  presenter.setExpressionWeight?.('relaxed', 0.2);
+  fade('relaxed', 0.2, 0);
   await sleep(1200); // let the SDK's own loading ring fade before revealing her
   avatarReady = true;
   stage.dataset.booting = 'false';
@@ -181,20 +181,44 @@ async function backdrop() {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
 
-/** Where she looks: (0, 0) is at the user; x > 0 is toward the shared screen beside her. */
-function lookAt(x, y) {
-  presenter.setExpressionWeight?.('attentionLeft', Math.max(0, -x));
-  presenter.setExpressionWeight?.('attentionRight', Math.max(0, x));
-  presenter.setExpressionWeight?.('attentionUp', Math.max(0, -y));
-  presenter.setExpressionWeight?.('attentionDown', Math.max(0, y));
+// Expression and gaze weights ease toward their targets (one shared loop, running only while something moves)
+// instead of jumping, so her face never snaps. Every weight has at most one tween: a newer one replaces the older.
+const faceNow = new Map(); // name -> weight last sent to the avatar
+const faceTweens = new Map(); // name -> { from, to, start, duration }
+let faceFrame = 0;
+const ease = (x) => x * x * (3 - 2 * x);
+function faceTick(now) {
+  faceFrame = 0;
+  for (const [name, tween] of faceTweens) {
+    const k = tween.duration > 0 ? Math.min(1, (now - tween.start) / tween.duration) : 1;
+    const value = tween.from + (tween.to - tween.from) * ease(k);
+    faceNow.set(name, value);
+    presenter.setExpressionWeight?.(name, value);
+    if (k >= 1) faceTweens.delete(name);
+  }
+  if (faceTweens.size) faceFrame = requestAnimationFrame(faceTick);
+}
+function fade(name, to, duration = 260) {
+  const from = faceNow.get(name) ?? 0;
+  if (Math.abs(from - to) < 0.002 && !faceTweens.has(name)) return;
+  faceTweens.set(name, { from, to, start: performance.now(), duration });
+  if (!faceFrame) faceFrame = requestAnimationFrame(faceTick);
 }
 
+/** Where she looks: (0, 0) is at the user; x > 0 is toward the shared screen beside her. */
+function lookAt(x, y) {
+  fade('attentionLeft', Math.max(0, -x)); fade('attentionRight', Math.max(0, x));
+  fade('attentionUp', Math.max(0, -y)); fade('attentionDown', Math.max(0, y));
+}
+
+let expressionTimer = 0;
 function expression(emotion) {
   const target = { joy: 'happy', concerned: 'sad', surprised: 'surprised' }[emotion] || 'relaxed';
-  for (const name of ['happy', 'sad', 'surprised', 'relaxed']) presenter.setExpressionWeight?.(name, name === target ? (target === 'relaxed' ? 0.25 : 0.45) : 0);
-  setTimeout(() => {
-    for (const name of ['happy', 'sad', 'surprised']) presenter.setExpressionWeight?.(name, 0);
-    presenter.setExpressionWeight?.('relaxed', 0.2);
+  for (const name of ['happy', 'sad', 'surprised', 'relaxed']) fade(name, name === target ? (target === 'relaxed' ? 0.25 : 0.45) : 0, 240);
+  clearTimeout(expressionTimer); // a late reset from an earlier reply must never override this one
+  expressionTimer = setTimeout(() => {
+    for (const name of ['happy', 'sad', 'surprised']) fade(name, 0, 400);
+    fade('relaxed', 0.2, 400);
   }, 4200);
 }
 
@@ -301,27 +325,44 @@ function browserVoice(text, generation) {
 }
 
 // ---------------------------------------------------------------- screen
+// Scratch canvases are reused: allocating a new one every 1.5 s churned memory and, for the 32x18 signature,
+// kept the readback on the GPU path. The tiny one is flagged for frequent readback.
+const scratch = new Map();
 function sample(width, height) {
   if (!video.videoWidth) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = height;
+  const key = `${width}x${height}`;
+  let canvas = scratch.get(key);
+  if (!canvas) {
+    if (scratch.size > 3) scratch.clear(); // the shared screen was resized: drop the stale sizes
+    canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    canvas.getContext('2d', { willReadFrequently: width * height <= 1024, alpha: false });
+    scratch.set(key, canvas);
+  }
   canvas.getContext('2d').drawImage(video, 0, 0, width, height);
   return canvas;
 }
 
+const SIG_W = 32, SIG_H = 18;
 function signature() {
-  const canvas = sample(32, 18);
+  const canvas = sample(SIG_W, SIG_H);
   if (!canvas) return null;
-  const data = canvas.getContext('2d').getImageData(0, 0, 32, 18).data;
-  const out = new Uint8Array(32 * 18);
+  const data = canvas.getContext('2d').getImageData(0, 0, SIG_W, SIG_H).data;
+  const out = new Uint8Array(SIG_W * SIG_H); // a fresh array: callers keep it to compare against the next one
   for (let i = 0; i < out.length; i++) out[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
   return out;
 }
 
-const changedTiles = (a, b) => (a && b ? a.reduce((n, v, i) => n + (Math.abs(v - b[i]) > 22 ? 1 : 0), 0) : 576);
+const changedTiles = (a, b) => {
+  if (!a || !b) return SIG_W * SIG_H;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 22) n++;
+  return n;
+};
 
 function frameJpeg() {
-  const scale = Math.min(1, 1280 / (video.videoWidth || 1280));
+  if (!video.videoWidth) return '';
+  const scale = Math.min(1, 1280 / video.videoWidth);
   const canvas = sample(Math.round(video.videoWidth * scale), Math.round(video.videoHeight * scale));
   return canvas ? canvas.toDataURL('image/jpeg', 0.78) : '';
 }
@@ -526,6 +567,7 @@ async function startTalking() {
   recording.startedAt = Date.now();
   $('talk').classList.add('on');
   presenter.setThinking?.(false);
+  presenter.setListening?.(true); // her attentive "listening" motion while the user talks
   renderName();
 }
 
@@ -554,6 +596,7 @@ function stopTalking() {
   wantTalk = false;
   if (!recording || recording.state !== 'recording') return;
   recording.stop();
+  presenter.setListening?.(false);
   $('talk').classList.remove('on');
 }
 
@@ -706,7 +749,9 @@ $('chat').addEventListener('submit', (event) => {
 });
 
 // ---------------------------------------------------------------- mini window (always on top)
+let avatarCanvasCache = null;
 function avatarCanvas() {
+  if (avatarCanvasCache?.isConnected) return avatarCanvasCache;
   const search = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.tagName === 'CANVAS') return el;
@@ -715,7 +760,8 @@ function avatarCanvas() {
     }
     return null;
   };
-  return (presenter.shadowRoot && search(presenter.shadowRoot)) || search(presenter);
+  avatarCanvasCache = (presenter.shadowRoot && search(presenter.shadowRoot)) || search(presenter);
+  return avatarCanvasCache;
 }
 
 let miniOpening = false;
