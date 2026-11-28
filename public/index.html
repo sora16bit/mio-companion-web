@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mio — an AI companion who looks at your screen with you</title>
+  <meta name="description" content="Mio sits beside you, sees the screen you share, and talks with you about it — out loud, with a face." />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div class="brand"><span class="dot"></span><strong id="name-label">Mio</strong><span class="tag">your screen-side companion</span></div>
+      <div class="top-actions">
+        <span id="status" class="status">Loading…</span>
+        <button type="button" id="settings-button" class="ghost" aria-expanded="false">Settings</button>
+      </div>
+    </header>
+
+    <section class="stage" id="stage" data-booting="true">
+      <sv-presenter id="presenter"></sv-presenter>
+      <div class="boot-glow" aria-hidden="true"></div>
+      <div class="caption" id="caption" aria-live="polite"></div>
+      <video id="screen" muted playsinline hidden></video>
+      <div class="share-pill" id="share-pill" hidden><i></i><span id="share-label">Sharing</span></div>
+    </section>
+
+    <section class="controls">
+      <button type="button" id="share" class="primary">Share a screen</button>
+      <button type="button" id="talk" class="talk"><span class="mic"></span><span id="talk-label">Hold to talk</span></button>
+      <form id="chat" class="chat" autocomplete="off">
+        <input id="message" placeholder="Or type to Mio…" maxlength="500" />
+        <button type="submit" class="ghost">Send</button>
+      </form>
+    </section>
+
+    <section class="hint" id="hint">
+      Share a tab, window or your whole screen. Mio reacts when something new appears, and answers when you hold <kbd>Space</kbd> or the button and talk.
+    </section>
+
+    <ol class="log" id="log" aria-label="Conversation"></ol>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog" class="settings">
+      <h2>Settings</h2>
+      <label>Name <input name="name" maxlength="24" /></label>
+      <label>Way of talking
+        <select name="tone">
+          <option value="cheerful">Cheerful</option><option value="gentle">Gentle</option>
+          <option value="cool">Cool</option><option value="polite">Polite</option>
+        </select></label>
+      <label>Language
+        <select name="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
+      <label>How often she speaks up
+        <select name="talk"><option value="often">Often</option><option value="sometimes">Sometimes</option><option value="asked">Only when asked</option></select></label>
+      <menu><button value="save" class="primary">Save</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="gate">
+    <form method="dialog" class="settings" id="gate-form">
+      <h2>Meet Mio</h2>
+      <p>Enter the demo passcode to wake her up. This also turns on sound.</p>
+      <label>Passcode <input name="passcode" type="password" autocomplete="off" required /></label>
+      <p class="error" id="gate-error" hidden></p>
+      <menu><button class="primary">Start</button></menu>
+    </form>
+  </dialog>
+
+  <footer class="foot">Built with Perxona Connect Kit (Direct mode, own VRM + motions) · voice by ElevenLabs · screen understanding by OpenAI.
+    Only the screen you choose is used; nothing is stored.</footer>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

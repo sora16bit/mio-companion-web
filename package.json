@@ -1,0 +1,8 @@
+{
+  "name": "mio-companion-web",
+  "private": true,
+  "type": "module",
+  "description": "Mio: an AI companion who looks at your screen with you. Perxona Connect Kit + ElevenLabs + OpenAI.",
+  "engines": { "node": ">=22" },
+  "scripts": { "dev": "node dev-server.mjs" }
+}
