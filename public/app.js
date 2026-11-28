@@ -21,6 +21,7 @@ let lastRemark = '';
 let lastRemarkAt = 0;
 let lastSentSignature = null;
 let previousSignature = null;
+let firstGlance = false;
 
 const t = (en, ja) => (settings.language === 'ja' ? ja : en);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -127,6 +128,20 @@ function expression(emotion) {
 let finished = null;
 presenter.addEventListener('ALL_PERFORMANCE_FINISHED', () => { finished?.(); finished = null; });
 let speechGeneration = 0;
+/** A short acknowledgement played the moment the user lets go of the talk button, cached once. */
+let fillers = [];
+let fillerPlaying = null;
+async function prepareFillers() {
+  if (fillers.length || !ttsReady) return;
+  const lines = settings.language === 'ja' ? ['うん、', 'えっとね、'] : ['Hmm,', 'Okay,'];
+  const clips = await Promise.all(lines.map((text) => api('/api/tts', { text, tone: settings.tone }, true).then((audio) => ({ audio, text })).catch(() => null)));
+  fillers = clips.filter(Boolean);
+}
+function playFiller() {
+  if (!fillers.length || !avatarReady || speaking) return;
+  const { audio, text } = fillers[Math.floor(Math.random() * fillers.length)];
+  fillerPlaying = playClip(audio.slice(0), text).catch(() => {});
+}
 
 function sentences(text) {
   const parts = text.match(/[^.!?。！？]+[.!?。！？]*\s*/g) || [text];
@@ -154,7 +169,7 @@ function stopSpeaking() {
 
 async function say(text, emotion = 'neutral') {
   if (!text) return;
-  stopSpeaking();
+  if (fillerPlaying) { await fillerPlaying; fillerPlaying = null; } else stopSpeaking();
   const generation = speechGeneration;
   speaking = true;
   log('mio', text);
@@ -163,11 +178,11 @@ async function say(text, emotion = 'neutral') {
   try {
     if (ttsReady && avatarReady) {
       const parts = sentences(text);
-      let next = api('/api/tts', { text: parts[0] }, true);
+      let next = api('/api/tts', { text: parts[0], tone: settings.tone }, true);
       for (let i = 0; i < parts.length; i++) {
         const audio = await next;
         if (generation !== speechGeneration) return;
-        if (i + 1 < parts.length) next = api('/api/tts', { text: parts[i + 1] }, true);
+        if (i + 1 < parts.length) next = api('/api/tts', { text: parts[i + 1], tone: settings.tone }, true);
         await playClip(audio, parts[i]);
         if (generation !== speechGeneration) return;
       }
@@ -238,7 +253,7 @@ async function toggleShare() {
   lastSentSignature = null; previousSignature = null;
   lastRemarkAt = 0;
   renderName();
-  setTimeout(() => void glance(true), 1500);
+  firstGlance = true; // she comments on the newly shared screen as soon as she is free
 }
 
 function stopShare() {
@@ -254,6 +269,7 @@ const cooldown = () => ({ often: 12_000, sometimes: 35_000 })[settings.talk] ?? 
 /** A passive look at the shared screen: she speaks only if something new and interesting appeared. */
 async function glance(force = false) {
   if (!screenStream || busy || speaking || recording || !passcode) return;
+  if (firstGlance) { firstGlance = false; force = true; }
   const current = signature();
   if (!current) return;
   const steady = changedTiles(current, previousSignature) < 12;
@@ -311,6 +327,7 @@ async function finishTalking(blob) {
   recording = null;
   renderName();
   if (short || blob.size < 1200) return;
+  playFiller();
   busy = true;
   presenter.setThinking?.(true);
   status(t('Listening…', '聞き取り中…'));
@@ -388,6 +405,8 @@ settingsDialog.addEventListener('close', () => {
     tone: form.elements.tone.value, language: form.elements.language.value, talk: form.elements.talk.value,
   };
   localStorage.setItem('mio-settings', JSON.stringify(settings));
+  fillers = [];
+  void prepareFillers();
   renderName();
 });
 
@@ -420,10 +439,14 @@ $('gate-form').addEventListener('submit', async (event) => {
   void greet();
 });
 
+let greeted = false;
 async function greet() {
+  if (greeted) return;
+  greeted = true;
   while (!avatarReady) await sleep(200);
   status(t('Ready', '準備OK'));
   await say(t(`Hi, I'm ${settings.name}! Share a screen and I'll keep you company.`, `やっほー、${settings.name}だよ！画面を共有してくれたら、一緒に見てるね。`), 'joy');
+  void prepareFillers();
 }
 
 document.addEventListener('pointerdown', () => void unlockAudio(), { once: false });

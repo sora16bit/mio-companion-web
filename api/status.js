@@ -5,6 +5,7 @@ export default function handler(req, res) {
   res.status(200).json({
     passcodeOk,
     openai: Boolean(process.env.OPENAI_API_KEY),
-    tts: Boolean(process.env.ELEVENLABS_API_KEY),
+    tts: Boolean(process.env.ELEVENLABS_API_KEY || process.env.OPENAI_API_KEY),
+    voice: process.env.ELEVENLABS_API_KEY ? 'elevenlabs' : 'openai',
   });
 }
