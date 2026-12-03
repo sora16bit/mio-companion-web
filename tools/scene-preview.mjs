@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // No-SDK preview of backdrop(): paints it for each hour and writes the full 1280x720 PNG plus the middle crop the stage shows (stretched 944x575). Env: APP_URL, CDP_PORT, OUT_DIR, HOURS.
 const port = Number(process.env.CDP_PORT || 9626); const OUT = (process.env.OUT_DIR || '.') + '/';
-const edge = spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', ['--headless=new', '--no-first-run', `--remote-debugging-port=${port}`, '--user-data-dir=C:\\Users\\user\\AppData\\Local\\Temp\\mio-scene-pv-' + Date.now(), 'about:blank'], { stdio: 'ignore' });
+const edge = spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', ['--headless=new', '--no-first-run', `--remote-debugging-port=${port}`, '--user-data-dir=' + process.env.TEMP + '\\mio-scene-pv-' + Date.now(), 'about:blank'], { stdio: 'ignore' });
 let target; for (let i = 0; i < 60 && !target; i++) { await sleep(250); try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {} }
 const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
 let id = 0; const pending = new Map(); ws.addEventListener('message', ({ data }) => { const m = JSON.parse(data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result ?? m.error); pending.delete(m.id); } });

@@ -6,7 +6,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const port = Number(process.env.CDP_PORT || 9626); const OUT = (process.env.OUT_DIR || '.') + '/';
 const hours = (process.env.HOURS || '23,7,13,18').split(',');
 const edge = spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', ['--headless=new', '--no-first-run', `--remote-debugging-port=${port}`,
-  '--user-data-dir=C:\\Users\\user\\AppData\\Local\\Temp\\mio-scene-edge-' + port + '-' + Date.now(), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=1100,900', 'about:blank'], { stdio: 'ignore' });
+  '--user-data-dir=' + process.env.TEMP + '\\mio-scene-edge-' + port + '-' + Date.now(), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--window-size=1100,900', 'about:blank'], { stdio: 'ignore' });
 let target;
 for (let i = 0; i < 60 && !target; i++) { await sleep(250); try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {} }
 const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));

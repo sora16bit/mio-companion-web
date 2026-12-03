@@ -7,7 +7,7 @@ const port = Number(process.env.CDP_PORT || 9555);
 const APP_URL = process.env.APP_URL || 'http://127.0.0.1:4400/';
 const OUT = (process.env.OUT_DIR || '.') + '/';
 const edge = spawn('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', ['--headless=new', '--no-first-run', `--remote-debugging-port=${port}`,
-  '--user-data-dir=' + (process.env.EDGE_PROFILE || 'C:\\Users\\user\\AppData\\Local\\Temp\\mio-web-edge-' + port), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
+  '--user-data-dir=' + (process.env.EDGE_PROFILE || '' + process.env.TEMP + '\\mio-web-edge-' + port), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
   '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--window-size=1100,900', 'about:blank'], { stdio: 'ignore' });
 let target;
 for (let i = 0; i < 60 && !target; i++) { await sleep(250); try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {} }
