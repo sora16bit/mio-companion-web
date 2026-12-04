@@ -1,6 +1,8 @@
 // Mio: a screen-side AI companion. Perxona Presenter (Direct mode) renders her own VRM with her own motions;
 // ElevenLabs gives her a voice; OpenAI looks at the screen the user chose to share.
-const SDK = 'https://cdn.perxona.ai/asia/prod/connect/latest/widget/entry/presenter.js';
+// Pinned to the revision that "latest" pointed to on 2026-12-04, so a change on the CDN can't silently alter this app.
+// To update: open .../connect/latest/widget/entry/presenter.js, copy the revision id it re-exports, and test.
+const SDK = 'https://cdn.perxona.ai/asia/prod/revision/134c39b2d44f4c26fae8e39b1e05db62f9677b54/widget/entry/presenter.js';
 
 // On high-DPI displays (200% scaling) the 3D canvas would render four times the pixels and feel heavy.
 // The renderer reads devicePixelRatio, so report at most 1.5: still sharp, about half the work at 200%.
