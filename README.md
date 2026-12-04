@@ -4,8 +4,9 @@
 
 ![Mio reacting to a sample screen, with her caption and the "Mio sees this" preview](docs/hero.png)
 
-**Try it:** https://mio-companion-web.vercel.app (the demo passcode is in the submission form). No screen handy? Press
-"Try a sample screen" and she reacts to a built-in one. Hold **Space** to talk to her. Use Edge or Chrome on a desktop.
+**Try it:** the hosted hackathon demo has ended (it ran on my own API keys). Run Mio on your machine with your own
+OpenAI and ElevenLabs keys — see [Run it](#run-it). No screen handy? Press "Try a sample screen" and she reacts to a
+built-in one. Hold **Space** to talk to her. Use Edge or Chrome on a desktop.
 
 Working alone at a screen all day is quiet. Remove her face and voice and you have a chat box you have to remember to
 open; with them, she is company. Built in one day for **Build Your Own AI Companion** (AI Tinkerers Tokyo x Perxona x
